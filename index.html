@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Enforces the privacy promise: the page can only talk to its own origin, so pasted or opened text cannot be sent anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>codeshape: read prose like code</title>
+<meta name="description" content="Paste a wall of text. Read it like code: one idea per line, indented clauses, highlighted keywords. Nothing leaves your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23000'/%3E%3Cpath d='M8 10h10M11 16h13M11 22h8' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--fg)"/><path d="M8 10h10M11 16h13M11 22h8" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <b>codeshape</b><span class="slash">/</span><span class="tag">read prose like code</span>
+  </div>
+  <div class="spacer"></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Line width">
+      <button data-w="40" aria-pressed="false">Narrow</button>
+      <button data-w="56" aria-pressed="true">Normal</button>
+      <button data-w="76" aria-pressed="false">Wide</button>
+    </div>
+    <button class="btn" id="focusBtn" aria-pressed="false" title="Focus mode: dim everything but the current sentence (f)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg><span class="txt">Focus</span>
+    </button>
+    <button class="btn icon" id="textBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="textPop" title="Text size and spacing">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13 5 3.5 8.5 13M2.8 9.7h4.4M10 13l2.2-6 2.3 6M10.7 11.2h3.1"/></svg>
+    </button>
+    <button class="btn icon" id="hlBtn" aria-pressed="true" title="Syntax colors">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg>
+    </button>
+    <button class="btn icon" id="themeBtn" title="Toggle theme">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11A5.5 5.5 0 0 0 8 2.5Z" fill="currentColor"/></svg>
+    </button>
+    <a class="btn bm" id="bm" href="#" title="Drag to your bookmarks bar">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg><span class="txt">Bookmarklet</span>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="pane enter" aria-label="Input">
+    <div class="tab">
+      <span class="file"><i class="dot-in"></i><span id="inName">input.txt</span></span>
+      <span class="meta" id="inMeta"></span>
+      <button class="clear" id="openBtn" title="Open a .txt, .md or PDF file (or drop one anywhere)">open</button>
+      <button class="clear" id="clearBtn" title="Clear">clear</button>
+      <input type="file" id="fileInput" accept=".txt,.text,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" hidden>
+    </div>
+    <div class="editor">
+      <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+      <textarea id="input" spellcheck="false" placeholder="Paste a wall of text, or drop a .txt, .md or PDF file…" aria-label="Text to reshape"></textarea>
+      <div class="empty-in" id="emptyIn" hidden>
+        <div class="empty-actions">
+          <button class="big" id="pasteBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="9" height="11" rx="1.5"/><path d="M6 3V2h4v1"/></svg>Paste</button>
+          <button class="big ghost" id="openBtn2"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5v8h11v-6.5H8L6.5 4.5z"/></svg>Open file</button>
+        </div>
+        <p>.txt · .md · PDF<br>Runs in your browser · nothing is sent anywhere</p>
+      </div>
+    </div>
+  </section>
+  <section class="pane enter" aria-label="Output">
+    <div class="tab">
+      <span class="file"><i class="dot-out"></i>output.prose</span>
+      <span class="meta" id="outMeta"></span>
+      <button class="clear m-only" id="editBtn" title="Back to your text">edit</button>
+      <button class="clear" id="legendBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="legendPop" title="What the colors mean">colors</button>
+    </div>
+    <div class="out" id="out" tabindex="0" aria-label="Reshaped text. Use j and k to move between lines, f for focus mode, z to fold a paragraph."></div>
+  </section>
+  <div class="drop" id="drop" aria-hidden="true"><div class="drop-card"><b>Drop to open</b><span>.txt · .md · PDF, read on your device</span></div></div>
+</main>
+
+<footer>
+  <span><span class="dot"></span>Runs in your browser · nothing is sent anywhere</span>
+  <span class="hint hide-sm"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>f</kbd> focus · <kbd>z</kbd> fold</span>
+  <span class="right" id="status"></span>
+</footer>
+
+<nav class="mbar" aria-label="View and reading controls">
+  <div class="mswitch" role="group" aria-label="Show">
+    <button data-view="text" aria-pressed="false">Text</button>
+    <button data-view="read" aria-pressed="true">Read</button>
+  </div>
+  <button class="btn icon" id="mFocus" aria-pressed="false" title="Focus mode">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>
+  </button>
+  <button class="btn icon" id="mText" aria-haspopup="dialog" aria-expanded="false" aria-controls="textPop" title="Text size and spacing">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13 5 3.5 8.5 13M2.8 9.7h4.4M10 13l2.2-6 2.3 6M10.7 11.2h3.1"/></svg>
+  </button>
+</nav>
+<button class="jump" id="jump" hidden></button>
+
+<div class="pop" id="textPop" role="dialog" aria-label="Text size and spacing" hidden>
+  <div class="pop-row">
+    <span class="pop-label">Size</span>
+    <div class="seg" role="group" aria-label="Text size" id="sizeSeg">
+      <button data-size="s" aria-pressed="false" class="sz-s" title="Small">A</button>
+      <button data-size="m" aria-pressed="true" class="sz-m" title="Medium">A</button>
+      <button data-size="l" aria-pressed="false" class="sz-l" title="Large">A</button>
+      <button data-size="xl" aria-pressed="false" class="sz-xl" title="Extra large">A</button>
+    </div>
+  </div>
+  <div class="pop-row">
+    <span class="pop-label">Spacing</span>
+    <div class="seg" role="group" aria-label="Line spacing" id="spaceSeg">
+      <button data-space="compact" aria-pressed="false">Compact</button>
+      <button data-space="normal" aria-pressed="true">Normal</button>
+      <button data-space="relaxed" aria-pressed="false">Relaxed</button>
+    </div>
+  </div>
+  <div class="pop-row">
+    <span class="pop-label">Letters</span>
+    <div class="seg" role="group" aria-label="Letter spacing" id="lettersSeg">
+      <button data-letters="normal" aria-pressed="true">Normal</button>
+      <button data-letters="wide" aria-pressed="false" class="ls-wide">Wide</button>
+      <button data-letters="wider" aria-pressed="false" class="ls-wider">Wider</button>
+    </div>
+  </div>
+  <p class="pop-note"><span class="dot"></span>Runs in your browser · nothing is sent anywhere</p>
+</div>
+
+<div class="pop legend" id="legendPop" role="dialog" aria-label="What the colors mean" hidden>
+  <ul>
+    <li><code><span class="k">and</span> <span class="k">but</span> <span class="k">because</span></code><span>joins or qualifies a clause</span></li>
+    <li><code><span class="ng">not</span> <span class="ng">never</span></code><span>flips the meaning: don't miss it</span></li>
+    <li><code><span class="ty">Names</span> <span class="ac">ADHD</span></code><span>names and acronyms</span></li>
+    <li><code><span class="nu">120</span> <span class="nu">3.5%</span></code><span>numbers</span></li>
+    <li><code><span class="s">"quoted"</span></code><span>quotes</span></li>
+    <li><code><span class="c">(an aside)</span></code><span>parenthetical, on its own line</span></li>
+    <li><code><span class="lg-ind"></span>indented</code><span>a clause inside the sentence above</span></li>
+  </ul>
+  <p>Hover a line to find its sentence on the left. Click in your text to find it on the right.</p>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="bm-tip" id="bmTip" role="status"><b>Drag this button to your bookmarks bar.</b> Then select text on any page and click it to open the selection here.</div>
+
+<script src="app.js"></script>
+</body>
+</html>
