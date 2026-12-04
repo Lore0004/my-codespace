@@ -128,10 +128,11 @@ textarea::placeholder { color: var(--faint); }
 .out:hover .row .f button, .out:focus-visible .row .f button { opacity: .7; }
 .row .t { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .ind { display: inline-block; width: 2ch; height: var(--row); vertical-align: top; box-shadow: inset 1px 0 0 var(--guide); }
-.row:hover, .row.active { background: var(--hover); }
-.row.active .n { color: var(--fg); }
+.row:hover { background: var(--hover); }
+.out .row.active { background: var(--active); }
+.out .row.active .n { color: var(--fg); }
 .out.focus .row { opacity: .22; }
-.out.focus .row.active { opacity: 1; background: var(--active); }
+.out.focus .row.active { opacity: 1; }
 .out.focus .row.stmt:not(.active) { opacity: .92; }
 .out.focus .row.near:not(.stmt) { opacity: .4; }
 .placeholder-row .t { color: var(--faint); font-style: italic; }

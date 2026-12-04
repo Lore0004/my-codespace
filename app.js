@@ -330,6 +330,15 @@ function step(dir) {
   idx = idx < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, idx + dir));
   setActive(+rows[idx].dataset.i);
 }
+// A focus chunk is a sentence (data-s), even when it spans multiple rows.
+function stepFocusChunk(dir) {
+  const rows = visibleRows().filter(r => r.dataset.s && r.querySelector(".t").textContent.trim());
+  const chunks = rows.filter((r, i) => i === 0 || r.dataset.s !== rows[i - 1].dataset.s);
+  const sid = rows.find(r => +r.dataset.i === active)?.dataset.s;
+  const index = chunks.findIndex(r => r.dataset.s === sid);
+  const next = chunks[index < 0 ? 0 : index + dir];
+  if (next) setActive(+next.dataset.i);
+}
 function toggleFold(p) { folded.has(p) ? folded.delete(p) : folded.add(p); render(); }
 
 /* ---------- wiring ---------- */
@@ -420,7 +429,8 @@ out.addEventListener("blur", () => document.body.classList.remove("out-focused")
 out.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
-  if (k === "j" || k === "ArrowDown") { e.preventDefault(); step(1); }
+  if (k === "J" || k === "K") { e.preventDefault(); stepFocusChunk(k === "J" ? 1 : -1); }
+  else if (k === "j" || k === "ArrowDown") { e.preventDefault(); step(1); }
   else if (k === "k" || k === "ArrowUp") { e.preventDefault(); step(-1); }
   else if (k === "f") { e.preventDefault(); setFocus(!state.focus); }
   else if (k === "Escape" && state.focus) setFocus(false);
