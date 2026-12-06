@@ -1,0 +1,186 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+const { dispatchOutputKey } = require('./output-keymap.mjs');
+
+const source = readFileSync(join(__dirname, 'app.js'), 'utf8');
+const { reshape } = vm.runInNewContext(source.slice(0, source.indexOf('function locateSpans(')) + '\n({ reshape })');
+const rows = (text, width = 120) => Array.from(reshape(text, width).rows);
+const labels = (text, width) => rows(text, width).flatMap(row =>
+  Array.from(row.html.matchAll(/title="([^"]+)">([^<]+)</g), ([, role, word]) => [word, role]));
+
+test('the parent and every child highlight the same list group', () => {
+  const text = '1. TCP echo server.\n    - Socket primitives in Node.JS.\n    - Event-based programming.\n    - async/await and promises.\n2. A simple messaging protocol.\n    - Implementing a network protocol in TCP.\n    - Working with byte streams and managing buffers.';
+  const start = source.indexOf('function outputChunkRows(');
+  const helper = source.slice(start, source.indexOf('function setActive(', start));
+  for (const width of [24, 56]) {
+    const model = reshape(text, width);
+    const rendered = Array.from(model.rows, row => ({ dataset: {
+      s: String(row.sid), chunk: String(model.listGroups[row.sid] ?? row.sid),
+    } }));
+    const out = { querySelectorAll: selector => {
+      const [, chunk] = /data-chunk="(\d+)"/.exec(selector);
+      return rendered.filter(row => row.dataset.chunk === chunk);
+    } };
+    const chunkRows = vm.runInNewContext(helper + '\noutputChunkRows', { model, out, state: { focus: 'chunk' } });
+    const sids = sid => [...new Set(chunkRows(sid).map(row => Number(row.dataset.s)))];
+    assert.deepEqual(sids(1), [1, 2, 3, 4]);
+    assert.deepEqual(sids(2), [1, 2, 3, 4]);
+    assert.deepEqual(sids(5), [5, 6, 7]);
+    assert.deepEqual(sids(7), [5, 6, 7]);
+    assert.equal(chunkRows(1).length, model.rows.filter(row => row.sid <= 4).length);
+  }
+});
+
+test('nested list indentation survives rendering and plain-text copy', () => {
+  const text = '- Connection socket:\n    - read\n    - write\n    - close';
+  const model = reshape(text, 56);
+  const start = source.indexOf('const toPlain =');
+  const toPlain = vm.runInNewContext(source.slice(start, source.indexOf(';', start) + 1) + '\ntoPlain', { model });
+  assert.equal(toPlain(), text);
+  assert.match(model.rows[1].html, /^ {4}<span class="li">-<\/span> /);
+  assert.equal(model.rows[1].sid !== model.rows[0].sid, true);
+  assert.equal(model.listGroups[model.rows[1].sid], model.rows[0].sid);
+  const wrapped = rows('    12. A long nested item that wraps beneath its own text.', 24);
+  assert.match(wrapped[0].plain, /^ {4}12\. /);
+  assert.ok(wrapped.length > 1);
+  assert.ok(wrapped.slice(1).every(r => /^ {8}\S/.test(r.plain)));
+});
+
+test('fenced diagram preserves blank lines, indentation and literal text as one highlight chunk', () => {
+  const diagram = [
+    'client        server', '', '| req1 |  ==>', '         <==  | res1 |',
+    '| req2 |  ==>', '         <==  | res2 |', '         ...',
+  ];
+  const fence = '`'.repeat(3);
+  const text = ['Before.', fence + 'text', ...diagram, fence, 'After.'].join('\n');
+  const model = reshape(text, 12);
+  const code = Array.from(model.rows).filter(r => r.kind === 'code');
+  const full = [fence + 'text', ...diagram, fence];
+  assert.deepEqual(code.map(r => r.plain), full);
+  assert.equal(new Set(code.map(r => r.sid)).size, 1);
+  assert.equal(new Set(code.map(r => r.para)).size, 1);
+  assert.equal(code[4].html, '         &lt;==  | res1 |');
+  assert.ok(code.every(r => r.indent === 0));
+  const start = source.indexOf('function outputChunkRows(');
+  const chunkRows = vm.runInNewContext(source.slice(start, source.indexOf('function setActive(', start)) +
+    '\noutputChunkRows', { model, state: { focus: 'chunk' }, out: {
+    querySelectorAll(selector) {
+      const [, sid] = /data-chunk="(\d+)"/.exec(selector);
+      return model.rows.filter(row => row.kind !== 'blank' && row.sid === Number(sid));
+    },
+  } });
+  const chunk = Array.from(chunkRows(code[4].sid));
+  assert.deepEqual(chunk.map(row => row.plain), full);
+  const copyStart = source.indexOf('const toPlain =');
+  const toPlain = vm.runInNewContext(source.slice(copyStart, source.indexOf(';', copyStart) + 1) + '\ntoPlain', { model });
+  assert.equal(toPlain(chunk), full.join('\n'));
+});
+
+test('Markdown import does not clean up literal content inside fences', () => {
+  const start = source.indexOf('const markdownRules =');
+  const section = source.slice(source.indexOf('function* markdownSections('), source.indexOf('// Returns rows:'));
+  const clean = vm.runInNewContext(section + source.slice(start, source.indexOf('let pdfjsP;', start)) + '\ncleanMarkdown');
+  const block = '~~~~md\n  **literal**\n\n> [code](example)\n~~~\n~~~~';
+  const result = clean(['**Before**', block, '**After**'].join('\n'));
+  assert.equal(result, ['Before', block, 'After'].join('\n'));
+});
+
+test('Markdown heading levels survive in the formatted rows', () => {
+  const headings = rows('# Build Your Own X\n\n## Network Programming\n\n### Protocols\n\nThis is body text.')
+    .filter(row => row.kind === 'heading');
+  assert.deepEqual(headings.map(row => [row.level, row.plain]), [
+    [1, '# Build Your Own X'], [2, '## Network Programming'], [3, '### Protocols'],
+  ]);
+});
+
+test('ambiguous words need context; not every conjunction is a clause break', () => {
+  assert.deepEqual(labels('I still agree. I was so tired. It was for you. We logged warnings and errors.'), []);
+  assert.deepEqual(labels('Still, I agree. So I went. For we are ready.'), [
+    ['Still', 'Concession'], ['So', 'Result'], ['For', 'Reason'],
+  ]);
+  const r = rows('The logger records warnings and errors because they help diagnose failures.', 60);
+  assert.equal(r[0].plain, 'The logger records warnings and errors');
+  assert.match(r[1].plain, /^because /);
+  assert.ok(r[1].indent > r[0].indent);
+});
+
+test('first and then mark an explicit sequence without changing the layout', () => {
+  const text = 'The examples are ordered by how much they change the reading layout: whole blocks and headings first, then line breaks and indentation, then inline colors and cues.';
+  for (const width of [24, 56, 76, 400]) {
+    assert.deepEqual(labels(text, width), [['first', 'Sequence'], ['then', 'Sequence'], ['then', 'Sequence']]);
+  }
+  assert.deepEqual(rows(text, 56).map(row => '  '.repeat(row.indent) + row.plain), [
+    'The examples are ordered by how much they change the',
+    '  reading layout:',
+    '  whole blocks and headings first,',
+    '  then line breaks and indentation,',
+    '  then inline colors and cues.',
+  ]);
+  assert.deepEqual(labels('First, open the log and then check the timestamp.'), [
+    ['First', 'Sequence'], ['then', 'Sequence'],
+  ]);
+  assert.deepEqual(labels('We lived there back then. At first, I stayed, then I left.'), []);
+  assert.deepEqual(labels('So then we can proceed.'), [['So', 'Inference'], ['then', 'Inference']]);
+});
+
+test('causal for can introduce a noun subject without marking recipient phrases', () => {
+  const verse = '15. Saul said, “They have brought them from the Amalekites, for the people spared the best of the sheep and of the oxen to sacrifice to the Lord your God, and the rest we have devoted to destruction.”';
+  assert.deepEqual(labels(verse, 56).filter(([word]) => word === 'for'), [['for', 'Reason']]);
+  assert.deepEqual(labels('We left, for the road was closed.'), [['for', 'Reason']]);
+  assert.deepEqual(labels('He bought food for the people. For the people affected by the storm, we sent supplies.'), []);
+});
+
+test('phrase labels survive wrapping and do not change the selected words', () => {
+  const text = 'We stayed a little longer so that everyone could finish their work.';
+  const r = rows(text, 31);
+  assert.equal(r.map(row => row.plain).join(' '), text);
+  assert.deepEqual(labels(text, 31), [['so', 'Purpose / result'], ['that', 'Purpose / result']]);
+  assert.deepEqual(labels('For this reason I stayed. Even though it was late, he stayed too.'), [
+    ['For', 'Inference'], ['this', 'Inference'], ['reason', 'Inference'],
+    ['Even', 'Concession'], ['though', 'Concession'],
+  ]);
+});
+
+test('Naur-style prose marks addition inline and starts a new line at the result', () => {
+  const text = 'Handing over the code is just shy of useless without also handing over the mental models of the domain and the code’s architecture, to the point where it would be better to receive only the understanding.';
+  assert.match(rows(text, 56).find(row => row.plain.includes('also')).plain, /without also handing/);
+  assert.match(rows(text, 56).find(row => row.plain.includes('to the point')).plain, /^to the point where/);
+  assert.deepEqual(labels(text, 56), [
+    ['also', 'Addition'], ...['to', 'the', 'point', 'where'].map(word => [word, 'Result']),
+  ]);
+  assert.deepEqual(labels('The value of which became clear much later.'), [
+    ['of', 'Dependent clause'], ['which', 'Dependent clause'],
+  ]);
+});
+
+test('output copy writes actual indentation and line breaks', async () => {
+  const copied = [], clicks = new Map();
+  let keydown;
+  const start = source.indexOf('const toPlain ='), end = source.indexOf('out.addEventListener("click"', start);
+  const keys = source.indexOf('const outputCommands =');
+  vm.runInNewContext(source.slice(start, end) + source.slice(keys, source.indexOf('/* ---------- linking:', keys)), {
+    dispatchOutputKey, clearPointerPreview() {},
+    model: { rows: [{ indent: 0, plain: 'First line' }, { indent: 2, plain: 'Indented line' }, { indent: 1, plain: 'Next line' }] },
+    out: {
+      querySelectorAll: () => [{ dataset: { i: '1' } }, { dataset: { i: '2' } }],
+      addEventListener: (_, fn) => { keydown = fn; },
+    },
+    $: id => ({ addEventListener: (_, fn) => { clicks.set(id, fn); } }),
+    navigator: { clipboard: { writeText: async value => { copied.push(value); } } },
+    toast() {},
+  });
+  await clicks.get('#copyOutputBtn')();
+  await clicks.get('#copyHighlightedBtn')();
+  keydown({ key: 'c', preventDefault() {} });
+  keydown({ key: 'c', ctrlKey: true, preventDefault() { assert.fail('native copy intercepted'); } });
+  assert.deepEqual(copied, ['First line\n    Indented line\n  Next line', '    Indented line\n  Next line', '    Indented line\n  Next line']);
+});
+
+test('mid-clause therefore gets a label without forcing a new clause line', () => {
+  const r = rows('I therefore urge you to keep reading with patience and care.', 48);
+  assert.match(r[0].plain, /^I therefore urge you/);
+  assert.match(r[0].html, /title="Inference">therefore/);
+});

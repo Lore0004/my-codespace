@@ -24,28 +24,32 @@
       <button data-w="56" aria-pressed="true">Normal</button>
       <button data-w="76" aria-pressed="false">Wide</button>
     </div>
-    <button class="btn" id="focusBtn" aria-pressed="false" title="Focus mode: dim everything but the current sentence (f)">
+    <button class="btn" id="focusBtn" aria-pressed="false" title="Focus mode: current chunk (F) or whole block (f)">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg><span class="txt">Focus</span>
     </button>
     <button class="btn icon" id="textBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="textPop" title="Text size and spacing">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13 5 3.5 8.5 13M2.8 9.7h4.4M10 13l2.2-6 2.3 6M10.7 11.2h3.1"/></svg>
     </button>
-    <button class="btn icon" id="hlBtn" aria-pressed="true" title="Syntax colors">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4"/></svg>
+    <select class="btn theme-select" id="themeSelect" aria-label="Color theme">
+      <option value="dark" selected>Original Dark</option>
+      <option value="light">Original Light</option>
+      <option value="mocha">Mocha</option>
+      <option value="latte">Latte</option>
+      <option value="shiki-default">Shiki Default</option>
+    </select>
+    <button class="btn" id="openUrlBtn" type="button" aria-haspopup="dialog">
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m6 10 4-4M5.5 11.8l-.6.6a2.4 2.4 0 0 1-3.4-3.4l3-3a2.4 2.4 0 0 1 3.4 0m.2 4a2.4 2.4 0 0 0 3.4 0l3-3a2.4 2.4 0 0 0-3.4-3.4l-.6.6"/></svg>URL
     </button>
-    <button class="btn icon" id="themeBtn" title="Toggle theme">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11A5.5 5.5 0 0 0 8 2.5Z" fill="currentColor"/></svg>
-    </button>
-    <a class="btn bm" id="bm" href="#" title="Drag to your bookmarks bar">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg><span class="txt">Bookmarklet</span>
-    </a>
   </div>
 </header>
 
 <main id="main">
   <section class="pane enter" aria-label="Input">
     <div class="tab">
-      <span class="file"><i class="dot-in"></i><span id="inName">input.txt</span></span>
+      <span class="file input-file"><i class="dot-in"></i><select id="inputMode" aria-label="Input mode">
+        <option value="txt">input.txt</option>
+        <option value="md">input.md</option>
+      </select><span id="inName"></span></span>
       <span class="meta" id="inMeta"></span>
       <button class="clear" id="openBtn" title="Open a .txt, .md or PDF file (or drop one anywhere)">open</button>
       <button class="clear" id="clearBtn" title="Clear">clear</button>
@@ -54,30 +58,34 @@
     <div class="editor">
       <div class="backdrop" id="backdrop" aria-hidden="true"></div>
       <textarea id="input" spellcheck="false" placeholder="Paste a wall of text, or drop a .txt, .md or PDF file…" aria-label="Text to reshape"></textarea>
+      <div id="markdownEditor" hidden></div>
       <div class="empty-in" id="emptyIn" hidden>
         <div class="empty-actions">
           <button class="big" id="pasteBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3" width="9" height="11" rx="1.5"/><path d="M6 3V2h4v1"/></svg>Paste</button>
           <button class="big ghost" id="openBtn2"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5v8h11v-6.5H8L6.5 4.5z"/></svg>Open file</button>
         </div>
-        <p>.txt · .md · PDF<br>Runs in your browser · nothing is sent anywhere</p>
+        <p>.txt · .md · PDF<br>Files are read on this device</p>
       </div>
     </div>
   </section>
   <section class="pane enter" aria-label="Output">
     <div class="tab">
       <span class="file"><i class="dot-out"></i>output.prose</span>
+      <button class="clear" id="soloOutputBtn" type="button" aria-pressed="false" aria-controls="out" title="Enter Zen mode">Zen</button>
       <span class="meta" id="outMeta"></span>
+      <button class="clear" id="copyOutputBtn" title="Copy formatted text with indentation">copy</button>
+      <button class="clear" id="copyHighlightedBtn" title="Copy the highlighted text with indentation (c)" aria-label="Copy highlighted text"><span class="copy-long">copy-highlighted</span><span class="copy-short">chunk</span></button>
       <button class="clear m-only" id="editBtn" title="Back to your text">edit</button>
       <button class="clear" id="legendBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="legendPop" title="What the colors mean">colors</button>
     </div>
-    <div class="out" id="out" tabindex="0" aria-label="Reshaped text. Use j and k to move between lines, f for focus mode, z to fold a paragraph."></div>
+    <div class="out" id="out" tabindex="0" aria-label="Reshaped text" aria-describedby="outputKeyHints"></div>
   </section>
   <div class="drop" id="drop" aria-hidden="true"><div class="drop-card"><b>Drop to open</b><span>.txt · .md · PDF, read on your device</span></div></div>
 </main>
 
 <footer>
-  <span><span class="dot"></span>Runs in your browser · nothing is sent anywhere</span>
-  <span class="hint hide-sm"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>f</kbd> focus · <kbd>z</kbd> fold</span>
+  <span><span class="dot"></span>Formatting runs locally</span>
+  <span class="hint hide-sm" id="outputKeyHints"></span>
   <span class="right" id="status"></span>
 </footer>
 
@@ -121,7 +129,7 @@
       <button data-letters="wider" aria-pressed="false" class="ls-wider">Wider</button>
     </div>
   </div>
-  <p class="pop-note"><span class="dot"></span>Runs in your browser · nothing is sent anywhere</p>
+  <p class="pop-note"><span class="dot"></span>Formatting runs locally</p>
 </div>
 
 <div class="pop legend" id="legendPop" role="dialog" aria-label="What the colors mean" hidden>
@@ -138,8 +146,19 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="bm-tip" id="bmTip" role="status"><b>Drag this button to your bookmarks bar.</b> Then select text on any page and click it to open the selection here.</div>
+<!-- Legacy bookmarklet control disabled. -->
+<dialog id="urlDialog" aria-labelledby="urlTitle">
+  <form id="urlForm">
+    <label id="urlTitle" for="urlField">Import a public webpage</label>
+    <input id="urlField" type="url" placeholder="https://example.com/article" required autofocus>
+    <p id="urlStatus" role="status"></p>
+    <div class="url-actions">
+      <button type="button" class="btn" id="cancelUrlBtn">Cancel</button>
+      <button type="submit" class="btn" id="importUrlBtn">Import</button>
+    </div>
+  </form>
+</dialog>
 
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
