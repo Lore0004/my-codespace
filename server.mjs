@@ -21,8 +21,12 @@ const markdownModules = new Map([
   ['/markdown-editor.mjs', 'markdown-editor.mjs'],
 ]);
 const markdownImports = new Map();
-const prismFiles = ['core', 'clike', 'zig', 'c', 'python', 'go', 'javascript']
-  .map(name => new URL(import.meta.resolve(`prismjs/components/prism-${name}.min.js`)));
+// Dependencies first: C before C++, markup and JavaScript before JSX, JSX and TypeScript before TSX.
+const prismFiles = [
+  'core', 'clike', 'markup', 'css', 'zig', 'c', 'cpp', 'csharp', 'java', 'rust',
+  'go', 'python', 'ruby', 'lua', 'javascript', 'typescript', 'jsx', 'tsx',
+  'bash', 'powershell', 'sql', 'json', 'yaml', 'toml',
+].map(name => new URL(import.meta.resolve(`prismjs/components/prism-${name}.min.js`)));
 let fenceModule;
 function fenceModuleBytes() {
   // Run the pinned classic scripts in one module scope, without auto-scan or globals.
@@ -74,7 +78,9 @@ export async function* pagesAssets() {
     if (route === '/fence-highlighter.mjs') yield [file, await fenceModuleBytes()];
     else if (route === '/index.html') {
       const html = await readFile(new URL(file, import.meta.url), 'utf8');
-      yield [file, html.replace('id="openUrlBtn"', 'id="openUrlBtn" data-url-import="hosted"')];
+      yield [file, html
+        .replace('id="openUrlBtn"', 'id="openUrlBtn" data-url-import="hosted"')
+        .replace("connect-src 'self';", "connect-src 'self' https://defuddle.md;")];
     } else yield [file, await readFile(new URL(file, import.meta.url))];
   }
   const outputPath = route => route === '/markdown-editor.mjs' ? 'markdown-editor.mjs' : route.slice(1) + '.mjs';

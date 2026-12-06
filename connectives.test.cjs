@@ -96,6 +96,27 @@ test('Markdown heading levels survive in the formatted rows', () => {
   ]);
 });
 
+test('inferred headings are siblings one level below the latest explicit heading', () => {
+  const fixture = readFileSync(join(__dirname, 'PROSE-EXAMPLES.md'), 'utf8');
+  const section = fixture.slice(fixture.indexOf('## 3. Inferred headings'), fixture.indexOf('## 4. Nested lists'));
+  const headings = rows(section).filter(row => row.kind === 'heading');
+  assert.deepEqual(headings.map(row => [row.level, row.plain]), [
+    [2, '## 3. Inferred headings'], [3, '### Connection setup'], [3, '### Reading the logs'],
+  ]);
+  assert.match(headings[1].html, /class="hash" aria-hidden="true">###<\/span>/);
+});
+
+test('only explicit headings change the inferred heading level, which caps at six', () => {
+  const text = [
+    'Untitled opener', '###### Deep section', 'Leaf topic', '\x60\x60\x60md\n# Not a parent\n\x60\x60\x60',
+    'Another leaf', '#\tNew section', 'New topic', 'This is body text.',
+  ].join('\n\n');
+  assert.deepEqual(rows(text).filter(row => row.kind === 'heading').map(row => [row.level, row.plain]), [
+    [1, '# Untitled opener'], [6, '###### Deep section'], [6, '###### Leaf topic'],
+    [6, '###### Another leaf'], [1, '# New section'], [2, '## New topic'],
+  ]);
+});
+
 test('ambiguous words need context; not every conjunction is a clause break', () => {
   assert.deepEqual(labels('I still agree. I was so tired. It was for you. We logged warnings and errors.'), []);
   assert.deepEqual(labels('Still, I agree. So I went. For we are ready.'), [

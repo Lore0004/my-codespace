@@ -457,6 +457,18 @@ function* markdownSections(text) {
   else if (prose.length) yield { text: prose.join("\n") };
 }
 
+const fenceLanguages = new Set([
+  "zig", "c", "cpp", "csharp", "java", "rust", "go", "python", "ruby", "lua",
+  "javascript", "typescript", "jsx", "tsx", "bash", "powershell",
+  "markup", "css", "sql", "json", "yaml", "toml",
+]);
+const fenceAliases = new Map([
+  ["js", "javascript"], ["ts", "typescript"], ["py", "python"], ["rb", "ruby"],
+  ["rs", "rust"], ["sh", "bash"], ["shell", "bash"], ["zsh", "bash"],
+  ["ps1", "powershell"], ["c++", "cpp"], ["cs", "csharp"], ["c#", "csharp"],
+  ["html", "markup"], ["xml", "markup"], ["svg", "markup"], ["yml", "yaml"],
+]);
+
 function fenceLanguage(opener, fence) {
   const tag = opener
     .trimStart()
@@ -464,9 +476,21 @@ function fenceLanguage(opener, fence) {
     .trim()
     .split(/\s+/, 1)[0]
     .toLowerCase();
-  if (tag === "js") return "javascript";
-  if (tag === "py") return "python";
-  return /^(?:zig|c|python|go|javascript)$/.test(tag) ? tag : "";
+  return fenceAliases.get(tag) ?? (fenceLanguages.has(tag) ? tag : "");
+}
+
+// Unlike prose wrapping, keep every character so copying can rejoin the rows.
+function* wrapCodeLine(line, width) {
+  let start = 0;
+  while (line.length - start > width) {
+    let end = start + width;
+    const space = line.slice(start, end).match(/\S[ \t]+(?!.*\S[ \t])/);
+    if (space) end = start + space.index + space[0].length;
+    else if (/[\uDC00-\uDFFF]/.test(line[end])) end--;
+    yield line.slice(start, end);
+    start = end;
+  }
+  yield line.slice(start);
 }
 
 // Returns rows: { para, indent, html, plain, kind }
@@ -474,7 +498,8 @@ function reshape(input, maxLen) {
   const rows = [],
     sidText = [];
   let para = -1,
-    sid = 0;
+    sid = 0,
+    explicitHeadingLevel = 0;
   const blocks = [...markdownSections(input.replace(/\r\n?/g, "\n"))].flatMap(
     ({ text, code, language }) =>
       code
@@ -502,22 +527,35 @@ function reshape(input, maxLen) {
       sid++;
       sidText[sid] = block.text;
       const body = block.code.join("\n");
+      const breaks = [];
       if (block.language && body && body.length <= 16000)
         codeBlocks.push({
           first: rows.length + 1,
           language: block.language,
           text: body,
+          breaks,
         });
+      let offset = 0;
       block.text.split("\n").forEach((line, i) => {
-        const html = esc(line);
         // Only actual delimiters are muted; backticks in the code body aren't.
         const fence = i === 0 || i === block.code.length + 1;
-        add({
-          para, indent: 0, kind: "code", plain: line,
-          html: fence
-            ? html.replace(/^( {0,3})(`{3,}|~{3,})/, '$1<span class="fence-marker">$2</span>')
-            : html,
-        });
+        const parts = !fence && block.language
+          ? wrapCodeLine(line, Math.max(8, maxLen))
+          : [line];
+        let continuation = false;
+        for (const plain of parts) {
+          if (continuation && body.length <= 16000) breaks.push(offset);
+          const html = esc(plain);
+          add({
+            para, indent: 0, kind: "code", plain, continuation,
+            html: fence
+              ? html.replace(/^( {0,3})(`{3,}|~{3,})/, '$1<span class="fence-marker">$2</span>')
+              : html,
+          });
+          continuation = true;
+          if (!fence) offset += plain.length;
+        }
+        if (!fence) offset++;
       });
       continue;
     }
@@ -566,7 +604,12 @@ function reshape(input, maxLen) {
           !/[.!?,;:…"”)]$/.test(g.text) &&
           g.text.split(/\s+/).length <= 10);
       if (isHeading) {
-        const marker = /^#{1,6}(?=\s)/.exec(g.text)?.[0] ?? "#";
+        if (g.kind === "md-h")
+          explicitHeadingLevel = /^#+/.exec(g.text)[0].length;
+        const level = g.kind === "md-h"
+          ? explicitHeadingLevel
+          : Math.min(explicitHeadingLevel + 1, 6);
+        const marker = "#".repeat(level);
         const t = g.text.replace(/^#{1,6}\s+/, "");
         sid++;
         sidText[sid] = t;
@@ -574,7 +617,7 @@ function reshape(input, maxLen) {
           para,
           indent: 0,
           kind: "heading",
-          level: marker.length,
+          level,
           plain: marker + " " + t,
           html: `<span class="h"><span class="hash" aria-hidden="true">${marker}</span> ${esc(t)}</span>`,
         });
@@ -839,9 +882,9 @@ function paintCodeBlocks() {
       cell,
     ]),
   );
-  for (const { first, language, text } of model.codeBlocks) {
+  for (const { first, language, text, breaks } of model.codeBlocks) {
     if (!cells.has(first)) continue;
-    fenceHighlighter(language, text)?.forEach((html, i) => {
+    fenceHighlighter(language, text, breaks)?.forEach((html, i) => {
       const cell = cells.get(first + i);
       if (cell && html !== model.rows[first + i].html) cell.innerHTML = html;
     });
@@ -1361,7 +1404,7 @@ $("#clearBtn").addEventListener("click", () => {
 });
 
 const toPlain = (rows = model.rows) =>
-  rows.map((r) => "  ".repeat(r.indent) + r.plain).join("\n");
+  rows.map((r, i) => (i && !r.continuation ? "\n" : "") + "  ".repeat(r.indent) + r.plain).join("");
 
 async function copyOutput(text, message) {
   if (!text.trim()) return;
@@ -2059,7 +2102,8 @@ input.addEventListener("paste", jumpAfterPaste);
 
 // empty-state buttons
 $("#openBtn2").addEventListener("click", () => fileInput.click());
-$("#pasteBtn").addEventListener("click", async () => {
+$("#pasteBtn").addEventListener("click", () => pasteFromClipboard());
+async function pasteFromClipboard(fromReplace = false) {
   const read = beginDocumentRead("clipboard");
   let t;
   try {
@@ -2067,11 +2111,17 @@ $("#pasteBtn").addEventListener("click", async () => {
   } catch {
     if (documentSource !== read) return;
     finishDocumentRead(read);
+    if (fromReplace) {
+      if (soloOutput) toggleSoloOutput();
+      if (isPhone()) setView("text");
+    }
     focusInput();
     return toast(
-      coarse.matches
-        ? "Long-press the text box and choose Paste."
-        : "Press \u2318V (Ctrl+V) to paste.",
+      fromReplace
+        ? "Select the current text and paste to replace it."
+        : coarse.matches
+          ? "Long-press the text box and choose Paste."
+          : "Press \u2318V (Ctrl+V) to paste.",
       true,
     );
   }
@@ -2087,7 +2137,7 @@ $("#pasteBtn").addEventListener("click", async () => {
   render();
   save();
   if (isPhone()) setView("read");
-});
+}
 
 // "Show in text" / "Show in Read" chip: tap-based linking on phones
 const jump = $("#jump");
@@ -2223,6 +2273,41 @@ function endSwipe() {
 mainEl.addEventListener("touchend", endSwipe);
 mainEl.addEventListener("touchcancel", resetSwipe);
 
+// Mobile Zen: let the browser pan vertically; handle horizontal drags ourselves.
+let zenPan;
+const resetZenPan = () => { zenPan = undefined; };
+out.addEventListener("touchstart", (e) => {
+  resetZenPan();
+  if (!soloOutput || !isPhone() || e.touches.length !== 1 ||
+      out.scrollWidth <= out.clientWidth) return;
+  const { clientX: x, clientY: y } = e.touches[0];
+  zenPan = { x, y, left: out.scrollLeft, axis: null };
+}, { passive: true });
+out.addEventListener("touchmove", (e) => {
+  if (!zenPan) return;
+  if (!soloOutput || !isPhone() || e.touches.length !== 1) {
+    resetZenPan();
+    return;
+  }
+  if (zenPan.axis === "y") return;
+  if (!e.cancelable) {
+    zenPan.axis = "y";
+    return;
+  }
+  const dx = e.touches[0].clientX - zenPan.x;
+  const dy = e.touches[0].clientY - zenPan.y;
+  if (!zenPan.axis) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+    zenPan.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+  }
+  if (zenPan.axis === "x") {
+    e.preventDefault();
+    out.scrollLeft = zenPan.left - dx;
+  }
+}, { passive: false });
+out.addEventListener("touchend", resetZenPan);
+out.addEventListener("touchcancel", resetZenPan);
+
 /* Legacy bookmarklet disabled. Kept here for reference.
 const appURL = location.origin + location.pathname;
 const bm = $("#bm"),
@@ -2328,6 +2413,10 @@ openUrlBtn.addEventListener("click", showUrlDialog);
 const replaceDialog = $("#replaceDialog");
 replaceBtn.addEventListener("click", () => replaceDialog.showModal());
 $("#cancelReplaceBtn").addEventListener("click", () => replaceDialog.close());
+$("#replacePasteBtn").addEventListener("click", () => {
+  replaceDialog.close();
+  return pasteFromClipboard(true);
+});
 $("#replaceUrlBtn").addEventListener("click", () => {
   replaceDialog.close();
   showUrlDialog();

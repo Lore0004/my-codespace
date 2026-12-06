@@ -1362,6 +1362,7 @@ body.solo-output {
   transform: none;
 }
 @media (max-width: 700px) {
+  body.solo-output .out { touch-action: pan-y pinch-zoom; }
   body.solo-output .out .row { grid-template-columns: 0 18px minmax(0, 1fr); }
   body.solo-output .out .row .n { visibility: hidden; padding: 0; }
 }

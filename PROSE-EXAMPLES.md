@@ -46,7 +46,7 @@ The report is ready.
 
 ## 3. Inferred headings
 
-A short standalone block without sentence-ending punctuation can become a heading even without Markdown markers.
+A short standalone block without sentence-ending punctuation can become a heading even without Markdown markers. Inferred headings sit one level below the latest explicit heading (up to level 6), so both inferred headings below render as `###`.
 
 ```
 Connection setup
@@ -404,9 +404,9 @@ The report is ready (at last).
 
 Check the logs, then call.
 
-## 27. Language-tagged fences add syntax colors
+## 27. Recognized code fences get syntax colors and wrap into reading rows
 
-Recognized tags enable Prism syntax colors without changing spacing. Untagged or unsupported fences stay plain.
+Recognized tags wrap long lines to the reading width. Continuations get their own row number; source line breaks and indentation stay intact in the editor and when using the Copy buttons. Untagged, plain-text, and unsupported fences stay unwrapped.
 
 ````
 ```go

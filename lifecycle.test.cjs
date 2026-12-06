@@ -14,20 +14,25 @@ function deferred() {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-function importer() {
+function importer({ zen = false, phone = false } = {}) {
   const input = { value: '' }, name = {}, messages = [], buttons = {}, pdf = deferred(), clipboard = deferred();
+  const actions = [];
   let markdownSource = false;
   const api = vm.runInNewContext(section('// Document source:', 'const fileInput =') +
     section('$("#pasteBtn").addEventListener', '// "Show in text"') +
+    section('$("#replacePasteBtn").addEventListener', '$("#replaceUrlBtn")') +
     '\n({ openFile, invalidate: () => finishDocumentRead(documentSource), phase: () => documentSource.phase })', {
     input, $: id => id === '#inName' ? name : { addEventListener: (_, handler) => { buttons[id] = handler; } },
     MAX_FILE: 25e6, MAX_CHARS: 3e5,
     replaceInput(text, markdown = false) { input.value = text; markdownSource = markdown; },
-    folded: new Set(), active: -1, out: {}, render() {}, save() {}, isPhone: () => false,
+    folded: new Set(), active: -1, out: {}, render() {}, save() {}, isPhone: () => phone,
+    replaceDialog: { close: () => actions.push('close dialog') },
+    soloOutput: zen, toggleSoloOutput: () => actions.push('toggle Zen'),
+    setView: view => actions.push(view), focusInput: () => actions.push('focus input'),
     pdfToText: () => pdf.promise, navigator: { clipboard: { readText: () => clipboard.promise } },
     toast: msg => messages.push(msg), console,
   });
-  return { ...api, input, name, messages, pdf, clipboard, paste: buttons['#pasteBtn'], get markdownSource() { return markdownSource; } };
+  return { ...api, input, name, messages, pdf, clipboard, actions, paste: buttons['#pasteBtn'], replacePaste: buttons['#replacePasteBtn'], get markdownSource() { return markdownSource; } };
 }
 const file = (name, text) => ({ name, size: 100, type: '', text: async () => text });
 
@@ -73,6 +78,29 @@ test('an edit invalidates pending clipboard work', async () => {
   await pending;
   assert.equal(app.input.value, 'typed text');
   assert.equal(app.phase(), 'idle');
+});
+
+test('Zen Replace → Paste replaces existing text and stays in Read', async () => {
+  const app = importer({ zen: true, phone: true });
+  app.input.value = 'old text';
+  app.name.textContent = 'old.txt';
+  const pending = app.replacePaste();
+  assert.deepEqual(app.actions, ['close dialog']);
+  app.clipboard.resolve('new text');
+  await pending;
+  assert.equal(app.input.value, 'new text');
+  assert.equal(app.name.textContent, '');
+  assert.deepEqual(app.actions, ['close dialog', 'read']);
+});
+
+test('Zen Replace → Paste preserves text if clipboard access fails and opens the editor', async () => {
+  const app = importer({ zen: true, phone: true });
+  app.input.value = 'old text';
+  const pending = app.replacePaste();
+  app.clipboard.reject(new Error('Clipboard access denied'));
+  await pending;
+  assert.equal(app.input.value, 'old text');
+  assert.deepEqual(app.actions, ['close dialog', 'toggle Zen', 'text', 'focus input']);
 });
 
 test('PDF loading task is destroyed if opening the document fails', async () => {
@@ -381,7 +409,7 @@ function classesAsDom(set) {
   return { add: value => set.add(value), remove: value => set.delete(value) };
 }
 
-test('uppercase Z toggles Zen without changing lowercase z folding or stealing modified keys', () => {
+test('lowercase z toggles Zen, uppercase Z folds, and modified keys are untouched', () => {
   let keydown, toggles = 0, folds = 0;
   vm.runInNewContext(section('const outputCommands =', '/* ---------- linking:'), {
     dispatchOutputKey, clearPointerPreview() {}, out: { addEventListener: (_, fn) => { keydown = fn; } },
@@ -389,12 +417,12 @@ test('uppercase Z toggles Zen without changing lowercase z folding or stealing m
     toggleFold: () => folds++, setActive() {},
   });
   const press = (key, extra = {}) => keydown({ key, preventDefault() {}, ...extra });
-  press('Z');
-  press('Z', { repeat: true });
-  press('Z', { ctrlKey: true });
-  press('Z', { altKey: true });
-  press('Z', { metaKey: true });
   press('z');
+  press('z', { repeat: true });
+  press('z', { ctrlKey: true });
+  press('z', { altKey: true });
+  press('z', { metaKey: true });
+  press('Z', { shiftKey: true });
   assert.equal(toggles, 1);
   assert.equal(folds, 1);
 });
@@ -428,7 +456,7 @@ test('solo output toggles both ways without changing the underlying phone view',
 
 test('a second touch cancels a drag and clears its visual state', () => {
   const events = {}, classes = new Set(), styles = new Map(), views = [];
-  vm.runInNewContext(section('// Touch gesture:', '/* Legacy bookmarklet disabled.'), {
+  vm.runInNewContext(section('// Touch gesture:', '// Mobile Zen:'), {
     mainEl: { clientWidth: 400, addEventListener: (event, fn) => { events[event] = fn; } },
     document: { body: { classList: classesAsDom(classes), style: { setProperty: (k, v) => styles.set(k, v), removeProperty: k => styles.delete(k) } } },
     popover: { phase: 'closed' }, isPhone: () => true, input: {}, performance: { now: () => 100 },
@@ -443,4 +471,45 @@ test('a second touch cancels a drag and clears its visual state', () => {
   assert.deepEqual(views, []);
   events.touchstart(event(200)); events.touchmove(event(50)); events.touchend();
   assert.deepEqual(views, ['read']);
+});
+
+test('mobile Zen locks each drag to one axis and resets on release or a second touch', () => {
+  const events = {};
+  const out = {
+    clientWidth: 300, scrollWidth: 600, scrollLeft: 100,
+    addEventListener: (type, fn, options) => { events[type] = { fn, options }; },
+  };
+  const host = { out, soloOutput: true, isPhone: () => true };
+  vm.runInNewContext(section('// Mobile Zen:', '/* Legacy bookmarklet disabled.'), host);
+  assert.equal(events.touchmove.options.passive, false);
+  function touch(type, x, y, extra = {}) {
+    let prevented = false;
+    events[type].fn({
+      touches: [{ clientX: x, clientY: y }], cancelable: true,
+      preventDefault: () => { prevented = true; }, ...extra,
+    });
+    return prevented;
+  }
+  touch('touchstart', 100, 100);
+  assert.equal(touch('touchmove', 97, 102), false, 'ignore small movement');
+  assert.equal(touch('touchmove', 70, 105), true, 'horizontal drag cancels native pan');
+  assert.equal(touch('touchmove', 60, 210), true, 'drag stays horizontal');
+  assert.equal(out.scrollLeft, 140);
+  touch('touchend');
+  touch('touchstart', 100, 100);
+  assert.equal(touch('touchmove', 96, 125), false, 'native vertical pan');
+  assert.equal(touch('touchmove', 20, 130), false, 'drag stays vertical');
+  assert.equal(out.scrollLeft, 140);
+  touch('touchcancel');
+
+  touch('touchstart', 100, 100);
+  assert.equal(touch('touchmove', 70, 105, { cancelable: false }), false);
+  assert.equal(touch('touchmove', 60, 105), false, 'do not take over a browser scroll');
+  touch('touchstart', 100, 100);
+  touch('touchstart', 100, 100, { touches: [{}, {}] });
+  assert.equal(touch('touchmove', 60, 105), false, 'multitouch cancels the drag');
+  host.soloOutput = false;
+  touch('touchstart', 100, 100);
+  assert.equal(touch('touchmove', 60, 105), false, 'other modes are unchanged');
+  assert.equal(out.scrollLeft, 140);
 });

@@ -41,6 +41,7 @@ test('the Pages build enables hosted imports and offers a native file picker in 
   const { pagesAssets } = await import('./server.mjs');
   const assets = Object.fromEntries(await Array.fromAsync(pagesAssets()));
   assert.match(assets['index.html'], /id="openUrlBtn" data-url-import="hosted"/);
+  assert.match(assets['index.html'], /connect-src 'self' https:\/\/defuddle\.md;/);
   assert.match(assets['index.html'], /<dialog id="replaceDialog"[\s\S]*?<input type="file" id="replaceFileInput"/);
   assert.match(assets['styles.css'].toString(), /body\.solo-output \.out \.row \.n \{ visibility: hidden/);
 });

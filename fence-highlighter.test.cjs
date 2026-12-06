@@ -23,6 +23,31 @@ test('only supported, small fences are selected for highlighting', () => {
   assert.ok(model.rows.some(row => row.kind === 'code' && row.plain === '  |  ->  |'));
 });
 
+test('recognized code wraps into numbered rows, while literal fences keep original rows', () => {
+  const line = '    const message = "A long string";';
+  for (const tag of ['', 'txt', 'text', 'unknown', 'zig', 'c', 'go', 'py', 'js', 'sh', 'bash', 'ts', 'typescript']) {
+    const wrap = !['', 'txt', 'text', 'unknown'].includes(tag);
+    const sourceLines = ['```' + tag, line, '', '  next', '```'];
+    const model = reshape(sourceLines.join('\n'), 24);
+    const start = app.indexOf('const chev =');
+    const { rowMarkup, toPlain } = vm.runInNewContext(
+      app.slice(start, app.indexOf('function foldPlaceholder(', start)) +
+      app.match(/const toPlain =[^;]+;/)[0] + '\n({ rowMarkup, toPlain })',
+      { model, folded: new Set() },
+    );
+    const expected = wrap ? [sourceLines[0], '    const message = "A ', 'long string";', ...sourceLines.slice(2)] : sourceLines;
+    assert.deepEqual(Array.from(model.rows, row => row.plain), expected, tag);
+    assert.equal(toPlain(), sourceLines.join('\n'), tag);
+    if (wrap) {
+      assert.match(rowMarkup(model.rows, 2), /<span class="n">3<\/span>/);
+      assert.equal(model.rows[1].sid, model.rows[2].sid);
+    }
+  }
+  const large = reshape('```js\n' + 'a'.repeat(16001) + '\n```', 24);
+  assert.ok(large.rows.some(row => row.continuation));
+  assert.equal(large.codeBlocks.length, 0, 'wrap does not depend on the syntax coloring size cap');
+});
+
 test('empty and unclosed fences retain their actual delimiter rows', () => {
   const text = '  ~~~py title\n~~~~\n\n```js\n    x()';
   const { rows, codeBlocks } = reshape(text, 56);
@@ -40,7 +65,7 @@ test('only fence markers are muted, not the language tag or literal backticks in
   assert.equal(empty[1].html, '<span class="fence-marker">```</span>');
 });
 
-test('the served Prism module colors all five languages and preserves lines and text', async t => {
+test('the served Prism module colors supported languages and preserves lines and text', async t => {
   const { createApp } = await import('./server.mjs');
   const server = createApp(0).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -56,17 +81,36 @@ test('the served Prism module colors all five languages and preserves lines and 
       } catch (error) { reject(error); }
     }).on('error', reject);
   });
-  assert.ok(bytes.length < 24000);
+  assert.ok(bytes.length < 65000);
   const { highlightFence } = await import('data:text/javascript;base64,' + bytes.toString('base64'));
-  for (const [language, code] of Object.entries({
-    zig: 'const x = @as(u8, 1);', c: 'int x = 1;', python: 'def f():\n    return 1',
-    go: 'func f() int { return 1 }', javascript: 'const x = 1;',
-  })) {
-    const html = highlightFence(language, code);
-    assert.match(html.join('\n'), /tok-keyword/, language);
-    assert.equal(html.join('\n').replace(/<\/?span\b[^>]*>/g, ''), code);
-    assert.equal(highlightFence(language, code), html, 'cache reuse');
+  const unstyle = html => html.replace(/<\/?span\b[^>]*>/g, '')
+    .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  for (const [tags, code] of [
+    ['zig', 'const x = @as(u8, 1);'], ['c', 'int x = 1;'], ['cpp c++', 'int x = 1;'],
+    ['csharp cs c#', 'int x = 1;'], ['java', 'int x = 1;'], ['rust rs', 'let x = 1;'],
+    ['python py', 'def f():\n    return 1'], ['ruby rb', 'def foo; end'], ['lua', 'local x = 1'],
+    ['go', 'func f() int { return 1 }'], ['javascript js', 'const x = 1;'],
+    ['typescript ts', 'const x: string = "hello";'], ['jsx', '<p>Hello</p>'],
+    ['tsx', 'const x: JSX.Element = <p>Hello</p>;'],
+    ['bash sh shell zsh', 'if true; then echo "ready"; fi'], ['powershell ps1', 'Write-Host "hello"'],
+    ['markup html xml svg', '<p title="hello">Text</p>'], ['css', 'p { color: red; }'],
+    ['sql', 'SELECT 1;'], ['json', '{"key": true}'], ['yaml yml', 'ready: true'],
+    ['toml', 'ready = true'],
+  ]) for (const tag of tags.split(' ')) {
+    const model = reshape('```' + tag + '\n' + code + '\n```', 56);
+    const [block] = model.codeBlocks;
+    assert.ok(block, tag);
+    const html = highlightFence(block.language, block.text);
+    assert.match(html.join('\n'), /class="tok-/, tag);
+    assert.equal(unstyle(html.join('\n')), code, tag);
+    assert.equal(highlightFence(block.language, block.text), html, 'cache reuse');
   }
+  const source = '    const message = "A long <string> & text";\n\nconst x = 1;';
+  const model = reshape('```js\n' + source + '\n```', 24);
+  const [block] = model.codeBlocks;
+  const wrapped = highlightFence(block.language, block.text, block.breaks);
+  assert.deepEqual(wrapped.map(unstyle), Array.from(model.rows.slice(1, -1), row => row.plain));
+  assert.ok(model.rows.some((row, i) => row.continuation && /tok-string/.test(wrapped[i - 1])));
   const literal = '/* line 1\n\n  <tag>& line 3 */';
   const highlighted = highlightFence('c', literal);
   assert.equal(highlighted.length, 3);

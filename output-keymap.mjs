@@ -6,8 +6,8 @@ const keys = {
   spaceDown: ['Space'], spaceUp: ['Shift+Space', 'Alt+Space'],
   halfPageDown: ['Ctrl+d'], halfPageUp: ['Ctrl+u'],
   centerLine: ['i'], toggleAlwaysCenter: ['I'], copyHighlight: ['c'],
-  toggleBlockFocus: ['f'], toggleChunkFocus: ['F'], toggleZen: ['Z'],
-  exitFocus: ['Escape'], toggleFold: ['z', 'Enter'], firstLine: ['g'], lastLine: ['G'],
+  toggleBlockFocus: ['f'], toggleChunkFocus: ['F'], toggleZen: ['z'],
+  exitFocus: ['Escape'], toggleFold: ['Z', 'Enter'], firstLine: ['g'], lastLine: ['G'],
 };
 const byKey = new Map(Object.entries(keys).flatMap(([id, bindings]) => bindings.map(key => [key, id])));
 const once = new Set(['toggleAlwaysCenter', 'toggleBlockFocus', 'toggleChunkFocus', 'toggleZen']);
