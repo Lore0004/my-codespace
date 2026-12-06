@@ -438,7 +438,7 @@ test('solo output toggles both ways without changing the underlying phone view',
       elementFromPoint: () => null,
     },
     out: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
-    panes, isPhone: () => true, cancelLineScroll() {}, resetSwipe() {}, hideJump() {}, closePop() {},
+    panes, isPhone: () => true, cancelLineScroll() {}, resetSwipe() {}, resetZenPan() {}, hideJump() {}, closePop() {},
     focusPadding() {}, fitWidth: () => 60, lastFit: 50, render: () => renders++, state: { center: false },
     paintBackdrop() {}, linkedSid: -1, ariaOutputKey,
   });
@@ -456,7 +456,7 @@ test('solo output toggles both ways without changing the underlying phone view',
 
 test('a second touch cancels a drag and clears its visual state', () => {
   const events = {}, classes = new Set(), styles = new Map(), views = [];
-  vm.runInNewContext(section('// Touch gesture:', '// Mobile Zen:'), {
+  vm.runInNewContext(section('// Touch gesture:', '// Own both axes'), {
     mainEl: { clientWidth: 400, addEventListener: (event, fn) => { events[event] = fn; } },
     document: { body: { classList: classesAsDom(classes), style: { setProperty: (k, v) => styles.set(k, v), removeProperty: k => styles.delete(k) } } },
     popover: { phase: 'closed' }, isPhone: () => true, input: {}, performance: { now: () => 100 },
@@ -473,43 +473,63 @@ test('a second touch cancels a drag and clears its visual state', () => {
   assert.deepEqual(views, ['read']);
 });
 
-test('mobile Zen locks each drag to one axis and resets on release or a second touch', () => {
-  const events = {};
+test('a new mobile Zen swipe cancels the previous axis glide before moving the other axis', () => {
+  const events = {}, frames = new Map();
+  let time = 0, id = 0;
   const out = {
-    clientWidth: 300, scrollWidth: 600, scrollLeft: 100,
-    addEventListener: (type, fn, options) => { events[type] = { fn, options }; },
+    clientWidth: 300, scrollWidth: 900, scrollLeft: 100,
+    clientHeight: 400, scrollHeight: 1600, scrollTop: 100,
+    addEventListener: (type, fn) => { events[type] = fn; },
   };
-  const host = { out, soloOutput: true, isPhone: () => true };
-  vm.runInNewContext(section('// Mobile Zen:', '/* Legacy bookmarklet disabled.'), host);
-  assert.equal(events.touchmove.options.passive, false);
+  const host = {
+    out, soloOutput: true, isPhone: () => true, reduceLineMotion: { matches: false },
+    performance: { now: () => time },
+    requestAnimationFrame: fn => { frames.set(++id, fn); return id; },
+    cancelAnimationFrame: id => frames.delete(id),
+  };
+  vm.runInNewContext(section('// Own both axes', '/* Legacy bookmarklet disabled.'), host);
   function touch(type, x, y, extra = {}) {
+    time += 16;
     let prevented = false;
-    events[type].fn({
-      touches: [{ clientX: x, clientY: y }], cancelable: true,
+    events[type]({
+      touches: [{ clientX: x, clientY: y }], cancelable: true, timeStamp: time,
       preventDefault: () => { prevented = true; }, ...extra,
     });
     return prevented;
   }
+  function tick() {
+    time += 16;
+    const [id, fn] = frames.entries().next().value;
+    frames.delete(id);
+    fn(time);
+  }
   touch('touchstart', 100, 100);
-  assert.equal(touch('touchmove', 97, 102), false, 'ignore small movement');
-  assert.equal(touch('touchmove', 70, 105), true, 'horizontal drag cancels native pan');
-  assert.equal(touch('touchmove', 60, 210), true, 'drag stays horizontal');
-  assert.equal(out.scrollLeft, 140);
+  assert.equal(touch('touchmove', 98, 97), true, 'block native pan before axis selection');
+  assert.equal(out.scrollTop, 100);
+  touch('touchmove', 95, 75);
+  touch('touchmove', 40, 65);
+  assert.equal(out.scrollTop, 135);
+  assert.equal(out.scrollLeft, 100, 'stay vertical after the turn');
   touch('touchend');
+  tick();
+  const top = out.scrollTop;
+  assert.ok(top > 135);
+  assert.equal(out.scrollLeft, 100, 'vertical momentum only');
   touch('touchstart', 100, 100);
-  assert.equal(touch('touchmove', 96, 125), false, 'native vertical pan');
-  assert.equal(touch('touchmove', 20, 130), false, 'drag stays vertical');
-  assert.equal(out.scrollLeft, 140);
-  touch('touchcancel');
-
+  assert.equal(frames.size, 0, 'touchdown stops vertical momentum immediately');
+  touch('touchmove', 70, 95);
+  touch('touchend');
+  tick();
+  const left = out.scrollLeft;
+  assert.ok(left > 130);
+  assert.equal(out.scrollTop, top, 'horizontal momentum only');
   touch('touchstart', 100, 100);
-  assert.equal(touch('touchmove', 70, 105, { cancelable: false }), false);
-  assert.equal(touch('touchmove', 60, 105), false, 'do not take over a browser scroll');
-  touch('touchstart', 100, 100);
-  touch('touchstart', 100, 100, { touches: [{}, {}] });
-  assert.equal(touch('touchmove', 60, 105), false, 'multitouch cancels the drag');
+  assert.equal(frames.size, 0, 'touchdown also stops horizontal momentum');
+  touch('touchmove', 98, 65);
+  assert.equal(out.scrollLeft, left);
+  touch('touchstart', 98, 65, { touches: [{}, {}] });
+  assert.equal(touch('touchmove', 60, 65), false, 'multitouch cancels the drag');
   host.soloOutput = false;
   touch('touchstart', 100, 100);
   assert.equal(touch('touchmove', 60, 105), false, 'other modes are unchanged');
-  assert.equal(out.scrollLeft, 140);
 });

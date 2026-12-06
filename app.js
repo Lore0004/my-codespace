@@ -2052,6 +2052,7 @@ function toggleSoloOutput() {
   resetSwipe();
   hideJump();
   closePop(false);
+  resetZenPan();
   soloOutput = !soloOutput;
   document.body.classList.toggle("solo-output", soloOutput);
   updateZenButton();
@@ -2273,39 +2274,62 @@ function endSwipe() {
 mainEl.addEventListener("touchend", endSwipe);
 mainEl.addEventListener("touchcancel", resetSwipe);
 
-// Mobile Zen: let the browser pan vertically; handle horizontal drags ourselves.
-let zenPan;
-const resetZenPan = () => { zenPan = undefined; };
+// Own both axes so a new touch can stop the previous glide before changing axes.
+let zenPan, zenGlide = 0;
+function resetZenPan() {
+  zenPan = undefined;
+  if (zenGlide) cancelAnimationFrame(zenGlide);
+  zenGlide = 0;
+}
 out.addEventListener("touchstart", (e) => {
   resetZenPan();
-  if (!soloOutput || !isPhone() || e.touches.length !== 1 ||
-      out.scrollWidth <= out.clientWidth) return;
+  if (!soloOutput || !isPhone() || e.touches.length !== 1) return;
   const { clientX: x, clientY: y } = e.touches[0];
-  zenPan = { x, y, left: out.scrollLeft, axis: null };
+  zenPan = { x, y, left: out.scrollLeft, top: out.scrollTop, time: e.timeStamp, speed: 0 };
 }, { passive: true });
 out.addEventListener("touchmove", (e) => {
   if (!zenPan) return;
-  if (!soloOutput || !isPhone() || e.touches.length !== 1) {
+  if (!soloOutput || !isPhone() || e.touches.length !== 1 || !e.cancelable) {
     resetZenPan();
     return;
   }
-  if (zenPan.axis === "y") return;
-  if (!e.cancelable) {
-    zenPan.axis = "y";
-    return;
-  }
-  const dx = e.touches[0].clientX - zenPan.x;
-  const dy = e.touches[0].clientY - zenPan.y;
-  if (!zenPan.axis) {
+  e.preventDefault();
+  const pan = zenPan;
+  const dx = pan.x - e.touches[0].clientX;
+  const dy = pan.y - e.touches[0].clientY;
+  if (!pan.axis) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
-    zenPan.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    pan.axis = Math.abs(dx) > Math.abs(dy) && out.scrollWidth > out.clientWidth
+      ? "scrollLeft" : "scrollTop";
   }
-  if (zenPan.axis === "x") {
-    e.preventDefault();
-    out.scrollLeft = zenPan.left - dx;
-  }
+  const before = out[pan.axis];
+  out[pan.axis] = pan.axis === "scrollLeft" ? pan.left + dx : pan.top + dy;
+  pan.speed = (out[pan.axis] - before) / Math.max(8, e.timeStamp - pan.time);
+  pan.time = e.timeStamp;
 }, { passive: false });
-out.addEventListener("touchend", resetZenPan);
+out.addEventListener("touchend", (e) => {
+  const pan = zenPan;
+  resetZenPan();
+  if (!pan?.axis || e.timeStamp - pan.time > 80 || reduceLineMotion.matches) return;
+  const { axis } = pan;
+  let speed = Math.max(-3, Math.min(3, pan.speed));
+  let last = performance.now();
+  let position = out[axis];
+  function glide(now) {
+    zenGlide = 0;
+    if (!soloOutput || !isPhone() || Math.abs(speed) < 0.04) return;
+    const dt = Math.min(32, Math.max(1, now - last));
+    last = now;
+    position += speed * dt;
+    const limit = axis === "scrollLeft"
+      ? out.scrollWidth - out.clientWidth : out.scrollHeight - out.clientHeight;
+    out[axis] = position;
+    if (position <= 0 || position >= limit) return;
+    speed *= Math.exp(-dt / 150);
+    zenGlide = requestAnimationFrame(glide);
+  }
+  zenGlide = requestAnimationFrame(glide);
+});
 out.addEventListener("touchcancel", resetZenPan);
 
 /* Legacy bookmarklet disabled. Kept here for reference.
