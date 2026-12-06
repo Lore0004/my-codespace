@@ -4,7 +4,7 @@ import https from 'node:https';
 import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { isIPv4 } from 'node:net';
 import { Defuddle } from 'defuddle/node';
 import { JSDOM } from 'jsdom';
@@ -59,13 +59,40 @@ for (const name of [
   markdownModules.set(path, import.meta.resolve(name));
 }
 
-function browserModule(source) {
+function browserModule(source, dependency = path => path) {
   // These pinned modules use single-line static imports/re-exports.
   // Serve URL specifiers so the editor doesn't rely on inline import-map support.
   return source.replace(/^(\s*(?:import\s+(?:[^\r\n]*?\sfrom\s+)?|export\s+[^\r\n]*?\sfrom\s+))(['"])([^'"\r\n]+)\2/gm,
     (statement, prefix, quote, name) => markdownImports.has(name)
-      ? prefix + quote + markdownImports.get(name) + quote
+      ? prefix + quote + dependency(markdownImports.get(name)) + quote
       : statement);
+}
+// Emit the same browser assets without a running server or root-absolute imports.
+export async function* pagesAssets() {
+  for (const [route, file] of files) {
+    if (route === '/') continue;
+    if (route === '/fence-highlighter.mjs') yield [file, await fenceModuleBytes()];
+    else if (route === '/index.html') {
+      const html = await readFile(new URL(file, import.meta.url), 'utf8');
+      yield [file, html.replace('id="openUrlBtn"', 'id="openUrlBtn" disabled aria-label="URL import is only available in the local version"')];
+    } else yield [file, await readFile(new URL(file, import.meta.url))];
+  }
+  const outputPath = route => route === '/markdown-editor.mjs' ? 'markdown-editor.mjs' : route.slice(1) + '.mjs';
+  for (const [route, file] of markdownModules) {
+    const target = outputPath(route);
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    yield [target, browserModule(source, path => {
+      const rel = posix.relative(posix.dirname(target), outputPath(path));
+      return rel.startsWith('../') ? rel : './' + rel;
+    })];
+  }
+  for (const name of [...markdownImports.keys(), 'prismjs']) {
+    const file = 'node_modules/' + name + '/LICENSE';
+    yield ['licenses/' + name + '/LICENSE', await readFile(new URL(file, import.meta.url))];
+  }
+  for (const file of ['fonts/OFL.txt', 'vendor/pdfjs/LICENSE']) {
+    yield [file, await readFile(new URL(file, import.meta.url))];
+  }
 }
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', woff2: 'font/woff2' };
 

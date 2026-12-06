@@ -12,4 +12,10 @@ The input label is a mode selector: **input.txt** is the plain textarea; **input
 
 In `output.prose`, fenced blocks tagged `zig`, `c`, `python`/`py`, `go`, or `javascript`/`js` get syntax colors. Prism loads only when a supported block appears. Untagged and unsupported blocks, and blocks over 16,000 characters, stay plain.
 
+### GitHub Pages
+
+Run `npm ci` and `npm run build:pages` to create `dist-pages/`. It contains only browser assets and third-party license notices. The hosted version keeps file import, Markdown Live Preview, syntax highlighting, Zen, and Focus. URL import is disabled because Pages does not run the Node server.
+
+Set **Settings → Pages → Source → GitHub Actions**. The Pages workflow builds and publishes on pushes to `main`.
+
 Run `npm test` for the offline formatter and lifecycle tests.

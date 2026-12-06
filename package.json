@@ -13,6 +13,7 @@
   "name": "codeshape-local",
   "scripts": {
     "start": "node server.mjs",
+    "build:pages": "node build-pages.mjs",
     "test": "node --test *.test.cjs"
   },
   "private": true
