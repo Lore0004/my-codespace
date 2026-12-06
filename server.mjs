@@ -74,7 +74,7 @@ export async function* pagesAssets() {
     if (route === '/fence-highlighter.mjs') yield [file, await fenceModuleBytes()];
     else if (route === '/index.html') {
       const html = await readFile(new URL(file, import.meta.url), 'utf8');
-      yield [file, html.replace('id="openUrlBtn"', 'id="openUrlBtn" disabled aria-label="URL import is only available in the local version"')];
+      yield [file, html.replace('id="openUrlBtn"', 'id="openUrlBtn" data-url-import="hosted"')];
     } else yield [file, await readFile(new URL(file, import.meta.url))];
   }
   const outputPath = route => route === '/markdown-editor.mjs' ? 'markdown-editor.mjs' : route.slice(1) + '.mjs';

@@ -70,8 +70,11 @@
   </section>
   <section class="pane enter" aria-label="Output">
     <div class="tab">
-      <span class="file"><i class="dot-out"></i>output.prose</span>
-      <button class="clear" id="soloOutputBtn" type="button" aria-pressed="false" aria-controls="out" title="Enter Zen mode">Zen</button>
+      <span class="file output-file">
+        <i class="dot-out"></i>output.prose
+        <button class="clear" id="soloOutputBtn" type="button" aria-pressed="false" aria-controls="out" title="Enter Zen mode">Zen</button>
+        <button class="clear" id="replaceBtn" type="button" aria-haspopup="dialog" aria-controls="replaceDialog" hidden>Replace</button>
+      </span>
       <span class="meta" id="outMeta"></span>
       <button class="clear" id="copyOutputBtn" title="Copy formatted text with indentation">copy</button>
       <button class="clear" id="copyHighlightedBtn" title="Copy the highlighted text with indentation (c)" aria-label="Copy highlighted text"><span class="copy-long">copy-highlighted</span><span class="copy-short">chunk</span></button>
@@ -147,10 +150,22 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <!-- Legacy bookmarklet control disabled. -->
+<dialog id="replaceDialog" aria-labelledby="replaceTitle">
+  <div class="replace-options">
+    <strong id="replaceTitle">Replace reading text</strong>
+    <button type="button" class="btn" id="replaceUrlBtn">Import URL</button>
+    <label for="replaceFileInput">Or open a file (.txt, .md, PDF)</label>
+    <input type="file" id="replaceFileInput" accept=".txt,.text,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf">
+    <div class="url-actions">
+      <button type="button" class="btn" id="cancelReplaceBtn">Cancel</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="urlDialog" aria-labelledby="urlTitle">
   <form id="urlForm">
     <label id="urlTitle" for="urlField">Import a public webpage</label>
     <input id="urlField" type="url" placeholder="https://example.com/article" required autofocus>
+    <p id="urlProviderNote" hidden>On this site, the URL is sent to Defuddle.md to extract the text.</p>
     <p id="urlStatus" role="status"></p>
     <div class="url-actions">
       <button type="button" class="btn" id="cancelUrlBtn">Cancel</button>

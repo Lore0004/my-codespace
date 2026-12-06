@@ -1987,7 +1987,9 @@ function syncInert() {
 }
 
 const soloOutputBtn = $("#soloOutputBtn");
+const replaceBtn = $("#replaceBtn");
 function updateZenButton() {
+  replaceBtn.hidden = !soloOutput;
   const shortcut = ariaOutputKey("toggleZen");
   soloOutputBtn.setAttribute("aria-keyshortcuts", shortcut);
   soloOutputBtn.setAttribute("aria-pressed", String(soloOutput));
@@ -2281,14 +2283,62 @@ bm.addEventListener("click", (e) => {
   tip._t = setTimeout(() => tip.classList.remove("show"), 3200);
 });
 */
+async function fetchHostedMarkdown(address, signal) {
+  let target;
+  try { target = new URL(address); } catch { /* handled below */ }
+  if (!target || !/^https?:$/.test(target.protocol) || target.username || target.password) {
+    throw new Error("Use a public HTTP(S) URL without embedded credentials.");
+  }
+  target.hash = "";
+  const response = await fetch("https://defuddle.md/" + target.href, {
+    signal, credentials: "omit", referrerPolicy: "no-referrer",
+  });
+  if (response.status === 429) throw new Error("Defuddle.md’s request limit was reached. Try again later.");
+  if (!response.ok || !response.headers.get("Content-Type")?.includes("text/markdown")) {
+    throw new Error("Defuddle.md couldn’t extract that page. Check that the URL is public.");
+  }
+  const text = (await response.text()).replace(/\r\n?/g, "\n").slice(0, MAX_CHARS);
+  const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
+  const rawTitle = /^title:[ \t]*(.+)$/m.exec(frontmatter?.[1] ?? "")?.[1];
+  let title = target.hostname;
+  if (rawTitle) {
+    try {
+      const decoded = JSON.parse(rawTitle);
+      if (typeof decoded === "string" && decoded.trim()) title = decoded.trim();
+    } catch {
+      title = rawTitle.trim();
+    }
+  }
+  return { title, text };
+}
+
 const urlDialog = $("#urlDialog");
 const urlStatus = $("#urlStatus");
 const importUrlBtn = $("#importUrlBtn");
+const openUrlBtn = $("#openUrlBtn");
+const hostedUrlImport = openUrlBtn.dataset.urlImport === "hosted";
+$("#urlProviderNote").hidden = !hostedUrlImport;
 let urlRequest;
 
-$("#openUrlBtn").addEventListener("click", () => {
+function showUrlDialog() {
   urlStatus.textContent = "";
   urlDialog.showModal();
+}
+openUrlBtn.addEventListener("click", showUrlDialog);
+const replaceDialog = $("#replaceDialog");
+replaceBtn.addEventListener("click", () => replaceDialog.showModal());
+$("#cancelReplaceBtn").addEventListener("click", () => replaceDialog.close());
+$("#replaceUrlBtn").addEventListener("click", () => {
+  replaceDialog.close();
+  showUrlDialog();
+});
+const replaceFileInput = $("#replaceFileInput");
+replaceFileInput.addEventListener("change", () => {
+  const file = replaceFileInput.files[0];
+  replaceFileInput.value = "";
+  if (!file) return;
+  replaceDialog.close();
+  openFile(file);
 });
 $("#cancelUrlBtn").addEventListener("click", () => urlDialog.close());
 urlDialog.addEventListener("close", () => {
@@ -2305,17 +2355,22 @@ $("#urlForm").addEventListener("submit", async (event) => {
   importUrlBtn.disabled = true;
   urlStatus.textContent = "Extracting the page…";
   try {
-    const response = await fetch("/api/import-url", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: $("#urlField").value.trim() }),
-      signal: request.signal,
-    });
-    if (!response.headers.get("Content-Type")?.includes("application/json")) {
-      throw new Error("URL import needs the CodeShape server (npm start).");
+    const address = $("#urlField").value.trim();
+    let result;
+    if (hostedUrlImport) result = await fetchHostedMarkdown(address, request.signal);
+    else {
+      const response = await fetch("/api/import-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: address }),
+        signal: request.signal,
+      });
+      if (!response.headers.get("Content-Type")?.includes("application/json")) {
+        throw new Error("URL import needs the CodeShape server (npm start).");
+      }
+      result = await response.json();
+      if (!response.ok) throw new Error(result.error);
     }
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
     if (request.signal.aborted || !urlDialog.open || documentSource !== read)
       return;
     const text = result.text.replace(/\r\n?/g, "\n").trim();

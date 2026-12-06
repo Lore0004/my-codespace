@@ -14,7 +14,7 @@ In `output.prose`, fenced blocks tagged `zig`, `c`, `python`/`py`, `go`, or `jav
 
 ### GitHub Pages
 
-Run `npm ci` and `npm run build:pages` to create `dist-pages/`. It contains only browser assets and third-party license notices. The hosted version keeps file import, Markdown Live Preview, syntax highlighting, Zen, and Focus. URL import is disabled because Pages does not run the Node server.
+Run `npm ci` and `npm run build:pages` to create `dist-pages/`. It contains only browser assets and third-party license notices. The hosted version keeps file import, Markdown Live Preview, syntax highlighting, Zen, and Focus. On Pages, URL import sends the address to the public Defuddle.md service; it is subject to their quota and does not send browser cookies. Local URL import still uses the loopback server. In Zen, **Replace** offers URL and file imports without leaving the reading view.
 
 Set **Settings → Pages → Source → GitHub Actions**. The Pages workflow builds and publishes on pushes to `main`.
 
