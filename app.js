@@ -1005,11 +1005,10 @@ function setActive(i, scroll = true, smooth = false, scrollInput = scroll) {
 /* ---------- phone focus: the sentence on the reading line is the focused one ---------- */
 // {{{
 
-const readingLine = () => (state.center ? 0.5 : 0.4);
+const readingLine = () => (state.center ? 1 / 3 : 0.4);
 const scrollFocus = () => focusEnabled() && isPhone();
 function readLineY() {
-  const r = out.getBoundingClientRect();
-  return r.top + r.height * readingLine();
+  return out.getBoundingClientRect().top + out.clientHeight * readingLine();
 }
 function placeOnLine(el, smooth = false) {
   const e = el.getBoundingClientRect();
@@ -1116,7 +1115,7 @@ function centerActiveLine(
     out.scrollTop +
       rect.top +
       rect.height / 2 -
-      (out.getBoundingClientRect().top + out.clientHeight / 2),
+      (state.center ? readLineY() : out.getBoundingClientRect().top + out.clientHeight / 2),
     smooth,
   );
   centeredScrollTop = scrollFocus() ? out.scrollTop : undefined;
@@ -1129,9 +1128,9 @@ function toggleCenterMode() {
   if (state.center) centerActiveLine(row);
   else if (row) out.scrollTop += row.getBoundingClientRect().top - top;
   save();
-  toast(state.center ? "Always center on" : "Always center off");
+  toast(state.center ? "Follow at one-third on" : "Follow at one-third off");
 }
-// Ctrl-D/U then zz: move the active line half a viewport, then center it.
+// Ctrl-D/U then zz: move half a viewport, then align to the reading position.
 function stepHalfPage(dir) {
   const rows = visibleRows().filter((r) =>
     r.querySelector(".t").textContent.trim(),
@@ -1155,9 +1154,9 @@ function stepHalfPage(dir) {
     ? nearest(candidates, center(anchor) + (dir * out.clientHeight) / 2)
     : anchor;
   setActive(+target.dataset.i, false, true, true);
-  // Keep the existing reading line in phone Focus; otherwise center the target.
+  // Honor persistent follow and phone Focus; otherwise center the target.
   const phoneFocus = scrollFocus();
-  const y = phoneFocus && !state.center ? readLineY() : paneCenter();
+  const y = state.center || phoneFocus ? readLineY() : paneCenter();
   moveReadingScroll(out.scrollTop + center(target) - y, true, 180);
   if (phoneFocus && !lineScrollFrame) centeredScrollTop = out.scrollTop;
 }

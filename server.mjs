@@ -14,7 +14,7 @@ const MAX_HTML = 3 * 1024 * 1024;
 const files = new Map([
   ['/', 'index.html'], ['/index.html', 'index.html'], ['/app.js', 'app.js'], ['/styles.css', 'styles.css'],
   ['/output-keymap.mjs', 'output-keymap.mjs'],
-  ...['fonts/geist.woff2', 'fonts/geist-mono.woff2', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs'].map(path => ['/' + path, path]),
+  ...['fonts/geist.woff2', 'fonts/jetbrains-mono.woff2', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs'].map(path => ['/' + path, path]),
 ]);
 // Exact module endpoints for the lazy Markdown editor; no general node_modules serving.
 const markdownModules = new Map([
@@ -96,7 +96,7 @@ export async function* pagesAssets() {
     const file = 'node_modules/' + name + '/LICENSE';
     yield ['licenses/' + name + '/LICENSE', await readFile(new URL(file, import.meta.url))];
   }
-  for (const file of ['fonts/OFL.txt', 'vendor/pdfjs/LICENSE']) {
+  for (const file of ['fonts/OFL.txt', 'fonts/JetBrainsMono-OFL.txt', 'vendor/pdfjs/LICENSE']) {
     yield [file, await readFile(new URL(file, import.meta.url))];
   }
 }

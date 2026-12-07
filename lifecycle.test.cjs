@@ -185,7 +185,7 @@ test('scrolling under a stationary mouse cannot take over the keyboard highlight
   assert.deepEqual(calls.at(-1), ['active', 2, false]);
 });
 
-test('uppercase I toggles persistent centering, lowercase i centers once', () => {
+test('uppercase I follows at one-third, lowercase i still centers when follow is off', () => {
   let keydown, saves = 0, pads = 0;
   const messages = [], state = { center: false };
   const out = {
@@ -196,9 +196,10 @@ test('uppercase I toggles persistent centering, lowercase i centers once', () =>
   };
   const row = { getBoundingClientRect: () => ({ top: 140 - out.scrollTop, height: 20 }) };
   vm.runInNewContext('let centeredScrollTop;\n' +
+    section('const readingLine =', 'function placeOnLine(') +
     section('function centerActiveLine(', '// Ctrl-D/U then zz:') +
     section('const outputCommands =', '/* ---------- linking:'), {
-    dispatchOutputKey, clearPointerPreview() {}, out, state, scrollFocus: () => false, focusPadding: () => { pads++; },
+    dispatchOutputKey, clearPointerPreview() {}, out, state, focusEnabled: () => false, focusPadding: () => { pads++; },
     moveReadingScroll: top => { out.scrollTop = top; },
     save: () => { saves++; }, toast: message => messages.push(message),
   });
@@ -209,16 +210,17 @@ test('uppercase I toggles persistent centering, lowercase i centers once', () =>
   assert.equal(saves, 0);
   out.scrollTop = 0;
   press('I');
-  assert.equal(out.scrollTop, 50);
+  const followScrollTop = 150 - 200 / 3;
+  assert.ok(Math.abs(out.scrollTop - followScrollTop) < 1e-9);
   assert.equal(state.center, true);
   press('I', true);
   assert.equal(state.center, true);
   press('I');
   assert.equal(state.center, false);
-  assert.equal(out.scrollTop, 50);
+  assert.ok(Math.abs(out.scrollTop - followScrollTop) < 1e-9);
   assert.equal(saves, 2);
   assert.equal(pads, 2);
-  assert.deepEqual(messages, ['Always center on', 'Always center off']);
+  assert.deepEqual(messages, ['Follow at one-third on', 'Follow at one-third off']);
 });
 
 test('f and F switch focus scope, toggle their own scope off, and ignore repeats', () => {
@@ -353,22 +355,27 @@ test('folding preserves unrelated output nodes and Zen skips the TXT backdrop', 
   } finally { window.close(); }
 });
 
-test('half-page movement animates to midpoint or the phone Focus line', () => {
+test('half-page movement honors midpoint, phone Focus, and one-third follow', () => {
   const rows = [0, 50, 100, 150, 200].map((top, i) => ({ dataset: { i },
     querySelector: () => ({ textContent: 'Text' }), getBoundingClientRect: () => ({ top, height: 20 }),
   }));
   const moves = [], selected = [];
   let phone = false;
+  const state = { center: false };
   const stepHalfPage = vm.runInNewContext(section('function stepHalfPage(', '// Jump by the same unit') + '\nstepHalfPage', {
     visibleRows: () => rows, out: { scrollTop: 150, clientHeight: 200, getBoundingClientRect: () => ({ top: 0 }) },
-    active: 2, setActive: (...args) => selected.push(args), state: { center: false },
-    scrollFocus: () => phone, readLineY: () => 80, moveReadingScroll: (...args) => moves.push(args), lineScrollFrame: 1,
+    active: 2, setActive: (...args) => selected.push(args), state,
+    scrollFocus: () => phone, readLineY: () => state.center ? 200 / 3 : 80,
+    moveReadingScroll: (...args) => moves.push(args), lineScrollFrame: 1,
   });
   stepHalfPage(1);
   phone = true;
   stepHalfPage(-1);
-  assert.deepEqual(selected, [[4, false, true, true], [0, false, true, true]]);
-  assert.deepEqual(moves, [[260, true, 180], [80, true, 180]]);
+  phone = false;
+  state.center = true;
+  stepHalfPage(1);
+  assert.deepEqual(selected, [[4, false, true, true], [0, false, true, true], [4, false, true, true]]);
+  assert.deepEqual(moves, [[260, true, 180], [80, true, 180], [360 - 200 / 3, true, 180]]);
 });
 
 test('line scrolling reverses from its current position and respects reduced motion', () => {

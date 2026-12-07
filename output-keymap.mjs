@@ -46,7 +46,7 @@ export function ariaOutputKey(id) {
 
 export const outputHints = [
   ['move by line', 'nextLineSmooth', 'previousLineSmooth', 'spaceDown', 'spaceUp'],
-  ['center', 'centerLine'], ['always center', 'toggleAlwaysCenter'],
+  ['align line', 'centerLine'], ['follow at ⅓', 'toggleAlwaysCenter'],
   ['half-page', 'halfPageDown', 'halfPageUp'], ['next highlight', 'nextHighlight'],
   ['block/chunk focus', 'toggleBlockFocus', 'toggleChunkFocus'],
   ['fold', 'toggleFold'], ['Zen', 'toggleZen'],
