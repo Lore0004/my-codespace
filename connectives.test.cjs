@@ -76,6 +76,42 @@ test('list items get sentence and clause breaks at wide widths without splitting
   assert.equal(new Set(list.map(r => model.listGroups[r.sid])).size, 1);
 });
 
+test('sentence starts reset indentation regardless of capitalization or reading width', () => {
+  const examples = [
+    [
+      `here's a big (not exhaustive) list of things i extracted from my AIE talk you can ask your agents to research for you and explain.`,
+      'the best part is that you as a software engineer can upgrade your craft and learn about these things and implement it yourself in your codebase.',
+    ],
+    [
+      `here's the last thing i'll say about "software factory" - a term that has been so semantically diffused to become a meaningless weasel word.`,
+      'i really hope that this term dies off soon.',
+      `it was perhaps useful a couple of months ago, but these days i think it's worth being more concrete and to talk about concrete techniques you can use to actually improve outcomes with agents.`,
+    ],
+  ];
+  for (const example of examples) {
+    for (const sentences of [example, example.map(s => s[0].toUpperCase() + s.slice(1))]) {
+      const text = sentences.join(' ');
+      for (const width of [24, 56, 120]) {
+        const groups = [
+          proseEngine.proseRows(text, width).map(row => [row.text, row.depth]),
+          rows(text, width).map(row => [row.plain, row.indent]),
+        ];
+        for (const lines of groups) {
+          assert.equal(lines.map(([line]) => line).join(' '), text);
+          const starts = lines.filter(([, depth]) => depth === 0);
+          assert.equal(starts.length, sentences.length, `sentence count at width ${width}`);
+          starts.forEach(([line], i) => assert.ok(sentences[i].startsWith(line), line));
+        }
+      }
+    }
+  }
+});
+
+test('sentence splitting still keeps common abbreviations and initials together', () => {
+  assert.deepEqual(proseEngine.sentences('ask Dr. smith or J. brown, e.g. tomorrow. then check Node.js docs.'),
+    ['ask Dr. smith or J. brown, e.g. tomorrow.', 'then check Node.js docs.']);
+});
+
 test('width wraps keep continuation indentation and rebalance a lone final word', () => {
   const text = 'The clocks may agree closely enough for a calendar reminder, yet still disagree about which of two nearly simultaneous requests arrived first.';
   const expected = [

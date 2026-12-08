@@ -291,7 +291,8 @@ export function highlightParts(
 }
 
 export function sentences(text) {
-  const parts = text.split(/(?<=[.!?…]["”’')\]]*)\s+(?=["“‘(\[]?[A-Z0-9])/);
+  // Sentence-ending punctuation can be followed by deliberately lowercase prose.
+  const parts = text.split(/(?<=[.!?…]["”’')\]]*)\s+(?=["“‘(\[]?[A-Za-z0-9])/);
   const out = [];
   for (const p of parts) {
     if (
