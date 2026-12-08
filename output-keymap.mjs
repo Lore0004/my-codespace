@@ -31,6 +31,15 @@ export function dispatchOutputKey(event, pane, commands) {
   return id;
 }
 
+const replaceKeys = new Map([['p', 'replacePasteBtn'], ['u', 'replaceUrlBtn'], ['b', 'replaceBrowseBtn']]);
+
+export function resolveReplaceKey(event, zen, replaceOpen, urlOpen) {
+  if (!zen || urlOpen || event.defaultPrevented || event.isComposing ||
+      event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
+      event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+  return replaceOpen ? replaceKeys.get(event.key) : event.key === 'r' ? 'replaceBtn' : undefined;
+}
+
 export function primaryOutputKey(id) {
   return keys[id][0];
 }

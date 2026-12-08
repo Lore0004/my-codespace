@@ -14,7 +14,11 @@
   "scripts": {
     "start": "node server.mjs",
     "build:pages": "node build-pages.mjs",
+    "lint": "node scripts/lint.mjs",
     "test": "node --test *.test.cjs"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "acorn": "8.19.0"
+  }
 }

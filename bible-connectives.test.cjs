@@ -1,12 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
-const vm = require('node:vm');
 const verses = require('./fixtures/bible-verses.json');
-
-const source = readFileSync(join(__dirname, 'app.js'), 'utf8');
-const { reshape } = vm.runInNewContext(source.slice(0, source.indexOf('function locateSpans(')) + '\n({ reshape })');
+const { reshape } = require('./document-renderer.mjs');
 const widths = [24, 56, 120, 400];
 const purpose = 'so:Purpose / result|that:Purpose / result';
 const verseCases = [

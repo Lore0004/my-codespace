@@ -6,10 +6,23 @@ const vm = require('node:vm');
 const { dispatchOutputKey } = require('./output-keymap.mjs');
 
 const source = readFileSync(join(__dirname, 'app.js'), 'utf8');
-const { reshape } = vm.runInNewContext(source.slice(0, source.indexOf('function locateSpans(')) + '\n({ reshape })');
+const proseEngine = require('./prose-engine.mjs');
+const { reshape, cleanMarkdown } = require('./document-renderer.mjs');
 const rows = (text, width = 120) => Array.from(reshape(text, width).rows);
 const labels = (text, width) => rows(text, width).flatMap(row =>
   Array.from(row.html.matchAll(/title="([^"]+)">([^<]+)</g), ([, role, word]) => [word, role]));
+
+test('browser prose uses the shared layout while retaining its short-sentence policy', () => {
+  const text = 'We left early, for the roads were closing.';
+  for (const width of [32, 56]) {
+    const shared = proseEngine.proseRows(text, width, { shapeShort: false });
+    assert.deepEqual(rows(text, width).map(row => [row.plain, row.indent]),
+      shared.map(row => [row.text, row.depth]));
+  }
+  assert.equal(rows(text, 56).length, 1);
+  assert.deepEqual(proseEngine.proseRows(text, 56).map(row => [row.text, row.depth]),
+    [['We left early,', 0], ['for the roads were closing.', 1]]);
+});
 
 test('the parent and every child highlight the same list group', () => {
   const text = '1. TCP echo server.\n    - Socket primitives in Node.JS.\n    - Event-based programming.\n    - async/await and promises.\n2. A simple messaging protocol.\n    - Implementing a network protocol in TCP.\n    - Working with byte streams and managing buffers.';
@@ -46,7 +59,49 @@ test('nested list indentation survives rendering and plain-text copy', () => {
   const wrapped = rows('    12. A long nested item that wraps beneath its own text.', 24);
   assert.match(wrapped[0].plain, /^ {4}12\. /);
   assert.ok(wrapped.length > 1);
-  assert.ok(wrapped.slice(1).every(r => /^ {8}\S/.test(r.plain)));
+  assert.ok(wrapped.slice(1).every(r => /^ {8,}\S/.test(r.plain)));
+  assert.ok(wrapped.some(r => /^ {10,}\S/.test(r.plain)), 'continuations indent past the hanging indent');
+});
+
+test('list items get sentence and clause breaks at wide widths without splitting their group', () => {
+  const text = '- We left early, for the roads were closing. Bring food for the people.\n    - The report is ready. We can go.';
+  const model = reshape(text, 120);
+  const list = Array.from(model.rows.filter(r => r.kind === 'list'));
+  assert.deepEqual(list.map(r => r.plain), [
+    '- We left early,', '    for the roads were closing.', '  Bring food for the people.',
+    '    - The report is ready.', '      We can go.',
+  ]);
+  assert.match(list[1].html, /title="Reason">for</);
+  assert.doesNotMatch(list[2].html, /title="Reason"/);
+  assert.equal(new Set(list.map(r => model.listGroups[r.sid])).size, 1);
+});
+
+test('width wraps keep continuation indentation and rebalance a lone final word', () => {
+  const text = 'The clocks may agree closely enough for a calendar reminder, yet still disagree about which of two nearly simultaneous requests arrived first.';
+  const expected = [
+    'The clocks may agree closely enough',
+    '  for a calendar reminder,',
+    '  yet still disagree about',
+    '    which of two nearly simultaneous',
+    '      requests arrived first.',
+  ];
+  assert.deepEqual(rows(text, 56).map(row => '  '.repeat(row.indent) + row.plain), expected);
+  assert.deepEqual(proseEngine.proseRows(text, 56).map(row => '  '.repeat(row.depth) + row.text), expected);
+  for (let width = 24; width <= 76; width++) {
+    const lines = proseEngine.proseRows(text, width);
+    assert.equal(lines.map(line => line.text).join(' '), text);
+    assert.ok(lines.every(line => line.text.length + line.depth * 2 <= width));
+  }
+  const other = 'Point 3 favors integration and E2E tests over unit tests. My bottleneck was the opposite. Custom AST guards plus seeded property tests delivered immediate payoff with zero new packages.';
+  assert.deepEqual(proseEngine.proseRows(other, 56).map(row => '  '.repeat(row.depth) + row.text), [
+    'Point 3 favors integration and E2E tests',
+    '  over unit tests.',
+    'My bottleneck was the opposite.',
+    'Custom AST guards plus seeded property tests delivered',
+    '  immediate payoff with zero new packages.',
+  ]);
+  assert.deepEqual(proseEngine.wrap('alpha beta gamma', 13), ['alpha beta', 'gamma']);
+  assert.deepEqual(proseEngine.proseRows('Wait.', 56).map(row => row.text), ['Wait.']);
 });
 
 test('fenced diagram preserves blank lines, indentation and literal text as one highlight chunk', () => {
@@ -80,11 +135,8 @@ test('fenced diagram preserves blank lines, indentation and literal text as one 
 });
 
 test('Markdown import does not clean up literal content inside fences', () => {
-  const start = source.indexOf('const markdownRules =');
-  const section = source.slice(source.indexOf('function* markdownSections('), source.indexOf('// Returns rows:'));
-  const clean = vm.runInNewContext(section + source.slice(start, source.indexOf('let pdfjsP;', start)) + '\ncleanMarkdown');
   const block = '~~~~md\n  **literal**\n\n> [code](example)\n~~~\n~~~~';
-  const result = clean(['**Before**', block, '**After**'].join('\n'));
+  const result = cleanMarkdown(['**Before**', block, '**After**'].join('\n'));
   assert.equal(result, ['Before', block, 'After'].join('\n'));
 });
 

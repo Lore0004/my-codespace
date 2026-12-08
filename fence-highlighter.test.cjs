@@ -6,7 +6,7 @@ const http = require('node:http');
 const vm = require('node:vm');
 
 const app = readFileSync(`${__dirname}/app.js`, 'utf8');
-const reshape = vm.runInNewContext(app.slice(0, app.indexOf('function locateSpans(')) + '\nreshape');
+const { reshape } = require('./document-renderer.mjs');
 
 test('only supported, small fences are selected for highlighting', () => {
   const fence = (tag, content) => ['```' + tag, content, '```'].join('\n');

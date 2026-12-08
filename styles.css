@@ -293,14 +293,14 @@ header {
   margin: 0;
   color: var(--muted);
 }
-.replace-options input {
-  min-width: 0;
-  max-width: 100%;
-  font: inherit;
+#replaceBtn u,
+.replace-options u {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 @media (max-width: 700px) {
   #urlField { font-size: max(16px, 1em); }
-  .replace-options .btn, .replace-options input { min-height: 44px; }
+  .replace-options .btn { min-height: 44px; }
 }
 .url-actions {
   display: flex;
@@ -628,6 +628,17 @@ textarea::placeholder {
   min-width: 0;
   cursor: text;
   user-select: text;
+}
+.out .t code {
+  font: inherit;
+  color: var(--str);
+  background: var(--line);
+  border-radius: 3px;
+}
+.out .t .prose-link {
+  color: var(--type);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 .code-row .t {
   white-space: pre;

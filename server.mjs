@@ -13,7 +13,8 @@ import ipaddr from 'ipaddr.js';
 const MAX_HTML = 3 * 1024 * 1024;
 const files = new Map([
   ['/', 'index.html'], ['/index.html', 'index.html'], ['/app.js', 'app.js'], ['/styles.css', 'styles.css'],
-  ['/output-keymap.mjs', 'output-keymap.mjs'],
+  ['/document-renderer.mjs', 'document-renderer.mjs'],
+  ['/output-keymap.mjs', 'output-keymap.mjs'], ['/prose-engine.mjs', 'prose-engine.mjs'],
   ...['fonts/geist.woff2', 'fonts/jetbrains-mono.woff2', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs'].map(path => ['/' + path, path]),
 ]);
 // Exact module endpoints for the lazy Markdown editor; no general node_modules serving.

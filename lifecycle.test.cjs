@@ -103,6 +103,41 @@ test('Zen Replace → Paste preserves text if clipboard access fails and opens t
   assert.deepEqual(app.actions, ['close dialog', 'toggle Zen', 'text', 'focus input']);
 });
 
+test('Zen shortcuts activate the same buttons as clicks; Browse opens the native picker once', () => {
+  const { resolveReplaceKey } = require('./output-keymap.mjs');
+  const events = {}, actions = [], nodes = new Map();
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, {
+      open: false, addEventListener(type, fn) { this[type] = fn; },
+      click() { this.clickHandler?.(); },
+    });
+    return nodes.get(id);
+  };
+  for (const id of ['#replaceBtn', '#replacePasteBtn', '#replaceUrlBtn', '#replaceBrowseBtn']) {
+    const btn = node(id);
+    btn.addEventListener = (_, fn) => { btn.clickHandler = fn; };
+  }
+  const replaceDialog = node('#replaceDialog'), urlDialog = node('#urlDialog');
+  replaceDialog.showModal = () => { replaceDialog.open = true; actions.push('replace'); };
+  replaceDialog.close = () => { replaceDialog.open = false; };
+  node('#replaceFileInput').click = () => { actions.push('browse'); };
+  vm.runInNewContext(section('const replaceDialog =', '$("#cancelUrlBtn")'), {
+    $: node, replaceBtn: node('#replaceBtn'), soloOutput: true, urlDialog, resolveReplaceKey,
+    showUrlDialog() { urlDialog.open = true; actions.push('url'); },
+    pasteFromClipboard() { actions.push('paste'); },
+    document: { addEventListener(type, fn) { events[type] = fn; } },
+  });
+  const press = (key, repeat = false) => events.keydown({ key, repeat, preventDefault() {} });
+  press('r');
+  press('b');
+  press('b', true);
+  press('p');
+  press('r');
+  press('u');
+  press('r');
+  assert.deepEqual(actions, ['replace', 'browse', 'paste', 'replace', 'url']);
+});
+
 test('PDF loading task is destroyed if opening the document fails', async () => {
   let destroyed = 0;
   const run = vm.runInNewContext(section('async function pdfToText', '// Document source:') + '\npdfToText', {

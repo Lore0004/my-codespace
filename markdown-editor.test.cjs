@@ -1,7 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const vm = require('node:vm');
+const { buildDocument, markdownForOutput } = require('./document-renderer.mjs');
 
 test('Live Preview hides syntax only outside the selection and leaves fences literal', async () => {
   const { previewRanges } = await import('./markdown-editor.mjs');
@@ -53,15 +52,40 @@ test('the mounted editor reveals markers and reports edits as raw Markdown', asy
 });
 
 test('Markdown output source offsets survive stripped markup and untouched fences', () => {
-  const app = readFileSync(require('node:path').join(__dirname, 'app.js'), 'utf8');
-  const section = (start, end) => app.slice(app.indexOf(start), app.indexOf(end));
-  const markdownForOutput = vm.runInNewContext(section('function* markdownSections(', '// Returns rows:') +
-    section('const markdownRules =', 'let pdfjsP;') + '\nmarkdownForOutput');
   const doc = '---\ntitle: hi\n---\n\n> **Bold** and [link](url).\n\n```\n`literal`\n```';
   const { text, offsets } = markdownForOutput(doc);
   assert.equal(text, '\nBold and link.\n\n```\n`literal`\n```');
   assert.equal(Array.from(offsets, i => doc[i]).join(''), text);
   assert.equal(offsets[text.indexOf('link')], doc.indexOf('link'));
+});
+
+test('output.prose styles inline Markdown across shaped rows without touching fences', () => {
+  const render = (doc, width) => buildDocument(doc, width).rows;
+  const rows = render('## **Note**\n\nRead **the very long bold phrase that continues on more than one line**, but keep *this* and ~~that~~.\n\nUse `**literal**` and [the guide](https://example.com/guide).\n\n```txt\n**literal fence**\n```', 34);
+  const html = Array.from(rows, row => row.html).join('\n');
+  assert.match(html, /<strong>Note<\/strong>/);
+  assert.ok(rows.filter(row => row.kind === 'prose' && row.html.includes('<strong>')).length > 1);
+  assert.match(html, /title="Contrast">but<\/span>/);
+  assert.match(html, /<em>this<\/em>/);
+  assert.match(html, /<s>that<\/s>/);
+  assert.match(html, /<code>\*\*literal\*\*<\/code>/);
+  assert.match(html, /<a class="prose-link" href="https:\/\/example\.com\/guide"[^>]*>the guide<\/a>/);
+  assert.ok(rows.some(row => row.kind === 'code' && row.html === '**literal fence**'));
+  assert.doesNotMatch(render('Try [not a link](javascript:example).', 56)[0].html, /<a\b/);
+});
+
+test('nested inline code remains bold and literal after shaping, with source offsets', () => {
+  const doc = '**Start with `git status` first.** Then continue.';
+  for (const width of [24, 80]) {
+    const { rows, spans } = buildDocument(doc, width);
+    assert.match(rows.map(row => row.html).join('\n'), /<strong><code>git status<\/code><\/strong>/);
+    assert.equal(rows.map(row => row.plain).join(' '), 'Start with git status first. Then continue.');
+    assert.equal(doc.slice(spans[1].start, spans[1].end), 'Start with `git status` first.');
+    assert.equal(doc.slice(spans[2].start, spans[2].end), 'Then continue.');
+  }
+  const literal = buildDocument('**Use `<tag>`, not *this*.**', 80).rows[0].html;
+  assert.match(literal, /<strong><code>&lt;tag&gt;<\/code><\/strong>/);
+  assert.match(literal, /<strong><em>this<\/em><\/strong>/);
 });
 
 test('Markdown module URLs serve browser ESM without exposing node_modules', async t => {

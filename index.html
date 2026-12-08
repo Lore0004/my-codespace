@@ -73,7 +73,7 @@
       <span class="file output-file">
         <i class="dot-out"></i>output.prose
         <button class="clear" id="soloOutputBtn" type="button" aria-pressed="false" aria-controls="out" title="Enter Zen mode">Zen</button>
-        <button class="clear" id="replaceBtn" type="button" aria-haspopup="dialog" aria-controls="replaceDialog" hidden>Replace</button>
+        <button class="clear" id="replaceBtn" type="button" aria-haspopup="dialog" aria-controls="replaceDialog" aria-keyshortcuts="R" hidden><u>R</u>eplace</button>
       </span>
       <span class="meta" id="outMeta"></span>
       <button class="clear" id="copyOutputBtn" title="Copy formatted text with indentation">copy</button>
@@ -153,10 +153,10 @@
 <dialog id="replaceDialog" aria-labelledby="replaceTitle">
   <div class="replace-options">
     <strong id="replaceTitle">Replace reading text</strong>
-    <button type="button" class="btn" id="replacePasteBtn">Paste</button>
-    <button type="button" class="btn" id="replaceUrlBtn">Import URL</button>
-    <label for="replaceFileInput">Or open a file (.txt, .md, PDF)</label>
-    <input type="file" id="replaceFileInput" accept=".txt,.text,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf">
+    <button type="button" class="btn" id="replacePasteBtn" aria-keyshortcuts="P"><span><u>P</u>aste</span></button>
+    <button type="button" class="btn" id="replaceUrlBtn" aria-keyshortcuts="U"><span>Import <u>U</u>RL</span></button>
+    <button type="button" class="btn" id="replaceBrowseBtn" aria-keyshortcuts="B"><span><u>B</u>rowse files (.txt, .md, PDF)</span></button>
+    <input type="file" id="replaceFileInput" accept=".txt,.text,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" hidden>
     <div class="url-actions">
       <button type="button" class="btn" id="cancelReplaceBtn">Cancel</button>
     </div>

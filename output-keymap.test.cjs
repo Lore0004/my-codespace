@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { ariaOutputKey, dispatchOutputKey, outputHints, resolveOutputKey } = require('./output-keymap.mjs');
+const { ariaOutputKey, dispatchOutputKey, outputHints, resolveOutputKey, resolveReplaceKey } = require('./output-keymap.mjs');
 
 test('output bindings distinguish uppercase keys and preserve modified shortcuts', () => {
   for (const key of ['m', 'J']) assert.equal(resolveOutputKey({ key }), 'nextHighlight');
@@ -26,6 +26,21 @@ test('dispatch suppresses toggle repeats but leaves unavailable commands and Esc
   press('Z');
   press('Escape');
   assert.deepEqual({ zen, fold, exit, prevented }, { zen: 1, fold: 1, exit: 1, prevented: 2 });
+});
+
+test('Replace shortcuts are scoped to Zen and the Replace menu', () => {
+  assert.equal(resolveReplaceKey({ key: 'r' }, true, false, false), 'replaceBtn');
+  assert.equal(resolveReplaceKey({ key: 'r' }, false, false, false), undefined);
+  assert.equal(resolveReplaceKey({ key: 'r' }, true, true, false), undefined);
+  for (const [key, id] of [['p', 'replacePasteBtn'], ['u', 'replaceUrlBtn'], ['b', 'replaceBrowseBtn']]) {
+    assert.equal(resolveReplaceKey({ key }, true, true, false), id);
+    assert.equal(resolveReplaceKey({ key }, true, false, false), undefined);
+    assert.equal(resolveReplaceKey({ key }, true, false, true), undefined);
+  }
+  for (const flag of ['ctrlKey', 'altKey', 'metaKey', 'shiftKey', 'defaultPrevented', 'isComposing']) {
+    assert.equal(resolveReplaceKey({ key: 'r', [flag]: true }, true, false, false), undefined);
+  }
+  assert.equal(resolveReplaceKey({ key: 'r', target: { closest: () => ({}) } }, true, false, false), undefined);
 });
 
 test('footer and accessible shortcuts are derived from the live key bindings', () => {
